@@ -6,12 +6,14 @@
 
 <p align="center">
   Two-factor codes (TOTP and HOTP) in your browser, encrypted on your own machine.<br>
-  A Chrome and Edge extension, with optional end-to-end encrypted sync between your browsers.
+  An extension for Chrome, Edge and Firefox, with optional end-to-end encrypted sync between your browsers and your phone.
 </p>
 
 <p align="center">
   <a href="https://chromewebstore.google.com/detail/occcfljfhlijenkofoceocnimkfpdndl">Chrome Web Store</a> ·
   <a href="https://microsoftedge.microsoft.com/addons/detail/lnbabkbknabedpnmdihllnbhdmolianm">Edge Add-ons</a> ·
+  <a href="https://addons.mozilla.org/firefox/addon/2fa-authenticator-keyrook/">Firefox Add-ons</a> ·
+  <a href="https://play.google.com/store/apps/details?id=com.keyrook.authenticator">Google Play</a> ·
   <a href="https://keyrook.com/authenticator/">Website</a> ·
   <a href="https://keyrook.com/authenticator/privacy/">Privacy policy</a> ·
   GPL-3.0-or-later

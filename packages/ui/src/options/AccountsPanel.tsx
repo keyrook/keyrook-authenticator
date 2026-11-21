@@ -1,12 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   buildOtpUri,
+  canShowInPasshold,
   domainsToRecord,
   isValidBase32,
+  matchBrand,
   liveGroups,
   liveItems,
+  passholdLinkShown,
   sortItems,
   type Group,
+  type LinkStatus,
   type VaultData,
   type VaultItem,
 } from '@authx/core';
@@ -19,7 +23,8 @@ import { PlusIcon, QrIcon, SearchIcon, TrashIcon } from '../components/icons.js'
 import { ShareOrMove } from '../components/ShareCodes.js';
 import { Button, Callout, Field, cx } from '../components/primitives.js';
 import { GroupsPanel } from './GroupsPanel.js';
-import { PageHeader, Section } from './Section.js';
+import { PageHeader, Section, Toggle } from './Section.js';
+import { accountPageUrl } from '../lib/links.js';
 import { errorText } from '../i18n/error-text.js';
 import { useT } from '../i18n/react.js';
 import { useBack } from '../lib/back.js';
@@ -265,6 +270,7 @@ export function AccountsPanel({
           <ItemEditor
             item={editing}
             groups={liveGroups(data)}
+            link={passholdLinkOf(data)}
             onSave={async (patch) => {
               await mutate({ op: 'items/update', id: editing.id, patch });
               setEditing(null);
@@ -326,18 +332,31 @@ export function Modal({
   );
 }
 
+/**
+ * What the editor says of the link to Passhold, if anything: core's
+ * `passholdLinkShown`, which says nothing while the server sells no plans
+ * unless the link is open.
+ */
+export function passholdLinkOf(data: VaultData): LinkStatus | undefined {
+  return passholdLinkShown(data);
+}
+
 export function ItemEditor({
   item,
   groups,
+  link,
   onSave,
   onCancel,
 }: {
   item: VaultItem;
   groups: Group[];
+  /** The account's link to Passhold, when there is one to speak of. */
+  link?: LinkStatus;
   onSave: (patch: Partial<VaultItem>) => Promise<void>;
   onCancel: () => void;
 }) {
   const t = useT();
+  const [inPasshold, setInPasshold] = useState(item.inPasshold === true);
   const [issuer, setIssuer] = useState(item.issuer);
   const [label, setLabel] = useState(item.label);
   const [note, setNote] = useState(item.note);
@@ -359,6 +378,8 @@ export function ItemEditor({
           note: note.trim(),
           groupId,
           icon,
+          // Only while the link is open: elsewhere the switch is not shown, and stays as it was.
+          ...(link === 'open' ? { inPasshold } : {}),
           domains: domains
             .split(',')
             .map((entry) => entry.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, ''))
@@ -440,6 +461,47 @@ export function ItemEditor({
           placeholder={t('editor.websitesPlaceholder')}
           hint={t('editor.websitesHint')}
         />
+        {link && canShowInPasshold(item) && (
+          <div className="rounded-xl border border-neutral-200 p-3 dark:border-neutral-800">
+            {link === 'open' ? (
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-[13px] font-medium">{t('link.show')}</p>
+                  <p className="mt-0.5 text-[12px] text-neutral-600 dark:text-neutral-400">{t('link.showHint')}</p>
+                </div>
+                <Toggle
+                  label={t('link.show')}
+                  checked={inPasshold}
+                  onChange={(next) => {
+                    setInPasshold(next);
+                    // Passhold matches a login by these, so a code with none
+                    // gets its service's, here to see and change before saving.
+                    const brand = matchBrand(issuer);
+                    if (next && domains.trim().length === 0 && brand) setDomains(domainsToRecord(brand, null).join(', '));
+                  }}
+                />
+              </div>
+            ) : (
+              <p className="text-[12px] leading-relaxed text-neutral-600 dark:text-neutral-400">
+                {link === 'premium' ? (
+                  t('link.premium')
+                ) : (
+                  <>
+                    {t('link.off')}{' '}
+                    <a
+                      href={accountPageUrl('links')}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-medium text-neutral-800 underline underline-offset-2 dark:text-neutral-200"
+                    >
+                      {t('accountPage.open')}
+                    </a>
+                  </>
+                )}
+              </p>
+            )}
+          </div>
+        )}
         <Field label={t('editor.note')} value={note} onChange={(event) => setNote(event.target.value)} />
 
         <div className="flex flex-col gap-1.5">

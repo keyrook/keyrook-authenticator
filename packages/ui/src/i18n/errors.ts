@@ -190,6 +190,10 @@ export const KNOWN_MESSAGES: Record<string, MessageKey> = {
   'Not issued by Google.': 'error.provider.refused',
   'Not issued for this server.': 'error.provider.refused',
   'Not this sign-in.': 'error.provider.refused',
+  // The link to Passhold: its routes' refusals, should one reach a page.
+  'The codes in Passhold are part of Premium.': 'link.premium',
+  'These apps are not linked.': 'link.off',
+  'There is no such link.': 'link.off',
   // The browser, when the network or the server is not there.
   'Failed to fetch': 'error.offline',
   'NetworkError when attempting to fetch resource.': 'error.offline',

@@ -21,6 +21,8 @@ import {
   exportDataKey,
   importDataKey,
   keepOlderAuthenticatorWorking,
+  LINKED_APP,
+  openLink,
   openProductKey,
   replaceProductKey,
   unwrapDataKey,
@@ -63,7 +65,7 @@ export function keyStateOf(productKey: ProductKey, previousKey?: string): Accoun
   };
 }
 
-function productKeyOf(state: AccountKeyState, key: CryptoKey): ProductKey {
+export function productKeyOf(state: AccountKeyState, key: CryptoKey): ProductKey {
   return {
     accountId: state.accountId,
     product: PRODUCT,
@@ -265,7 +267,12 @@ export async function replaceAccountKey(
 ): Promise<{ file: VaultFile; dataKey: CryptoKey; data: VaultData }> {
   const state = unlocked.data.account.keys;
   if (!state) fail('error.server.noProductKey');
-  const { productKey, previousKey } = await replaceProductKey(adapter(), productKeyOf(state, unlocked.dataKey));
+  const api = adapter();
+  const { productKey, previousKey } = await replaceProductKey(api, productKeyOf(state, unlocked.dataKey));
+  // The link to Passhold, sealed again under the new key now. Not the end of
+  // anything if this fails: each cycle opens the link with the replaced key
+  // too while it is kept, and seals it again then.
+  await openLink(api, productKey, LINKED_APP, previousKey).catch(() => undefined);
   const data = updateAccount(
     {
       ...unlocked.data,

@@ -30,6 +30,9 @@ export * from './keys/box.js';
 export * from './keys/pin.js';
 // Proof a device was removed by a holder of the product's key
 export * from './keys/removal.js';
+export * from './keys/contact.js';
+// A file, sealed before it leaves the device
+export * from './keys/file.js';
 // Families: member keys, authenticated boxes, the join code, the roster and
 // its pin, an organiser's word for a key, collection keys. Their labels are
 // frozen as every other label is, each held by fixtures made once.
@@ -41,6 +44,7 @@ export * from './keys/org/roster.js';
 export * from './keys/org/vouch.js';
 export * from './keys/org/collection.js';
 export * from './keys/org/emergency.js';
+export * from './keys/org/access.js';
 export * from './keys/org/recovery.js';
 
 // The flows every product runs on those keys
@@ -50,6 +54,13 @@ export * from './flows/start-over.js';
 export * from './flows/console.js';
 export * from './flows/passkey.js';
 export * from './flows/family.js';
+export * from './flows/emergency.js';
+export * from './flows/breach.js';
+export * from './flows/send.js';
+export * from './flows/link.js';
+export * from './keys/link.js';
+export * from './keys/send.js';
+export * from './flows/files.js';
 
 // Utilities worth exposing to app code
 export { crockfordDecode, crockfordEncode, group } from './util/crockford.js';

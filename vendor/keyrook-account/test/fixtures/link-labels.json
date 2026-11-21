@@ -1,0 +1,60 @@
+{
+  "inputs": {
+    "ACCOUNT_ID": "b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e",
+    "LINK": "authenticator+passhold",
+    "AUTHENTICATOR_KEY": "TdKhSEHDrFZVuKj5dn6f9/+OZotrIxZZptuPNUFE5/c=",
+    "PASSHOLD_KEY": "A+m5Qwgwx2J5kjJsP/wxgFWjXIL/ikJN4BiGMkFhl4o=",
+    "LINK_KEY": "e3nC5Z4XUFfSR1qiw/Wo/L5B8ui5CUica7nmVZ0qqik=",
+    "RECORD_ID": "a0b1c2d3-e4f5-4a6b-8c7d-8e9f0a1b2c3d",
+    "REV": 4,
+    "UPDATED_AT": 1763164800000,
+    "CODE": {
+      "secret": "JBSWY3DPEHPK3PXP",
+      "algorithm": "SHA1",
+      "digits": 6,
+      "period": 30,
+      "issuer": "Example Bank",
+      "label": "minh@example.com",
+      "websites": [
+        "example.com"
+      ],
+      "from": "authenticator"
+    }
+  },
+  "boxes": {
+    "authenticator": {
+      "iv": "+/58Q4e82l39qbw9",
+      "ct": "Js3GoegA0BXh0mO+iItDeqA6k9jSYifcgk6LEQLXpnH+YO8/1MWensbMVnWMVe5SWCBRtEKbIrvOTV+FOSIHrgv00usghg=="
+    },
+    "passhold": {
+      "iv": "sLRwfRQNoXLLoCsp",
+      "ct": "UY0G1yqPWux0XJDyQSM71bwdUqef7wYMYf+H5BLPulZg1AY4LReGunMEB0YZxzlsIwLLzk4RYSY4eB/KvRSWPIa9lOrH1w=="
+    }
+  },
+  "record": {
+    "id": "a0b1c2d3-e4f5-4a6b-8c7d-8e9f0a1b2c3d",
+    "kind": "link.code",
+    "serverRev": 0,
+    "rev": 4,
+    "deleted": false,
+    "updatedAt": 1763164800000,
+    "deviceId": "",
+    "box": {
+      "iv": "761lfSq7wbKf65ks",
+      "ct": "FmfSolESl8sQn2KZn2Swbqmysx/T5QqcoAZqvzfsz2ivCzofY8frw4giPW8CoRRObgiGFd6zU8RCZpy7pjOdqsoqubrK/qEi0Ptl+AYaZI1RKeQctNs6qgOzIVHG6Eh7jf15xnVHOFrR6kMrBYvvDpDylf/goNJAn8FoY3c2OJr35uGmJWZ3TD0qsTYqQb9Q0NzWkPC5i+cSp99nWf1Wfqae62+X7QE0eGkbPiGLarNfwe39gozFC3KbyLk="
+    }
+  },
+  "tombstone": {
+    "id": "a0b1c2d3-e4f5-4a6b-8c7d-8e9f0a1b2c3d",
+    "kind": "link.code",
+    "serverRev": 0,
+    "rev": 5,
+    "deleted": true,
+    "updatedAt": 1763164801000,
+    "deviceId": "",
+    "box": {
+      "iv": "P0EVys4geHRDtxja",
+      "ct": "eyMAN23C1zyOcqUIsb/MCISTrSKmtNbeW51ZIftne/0="
+    }
+  }
+}

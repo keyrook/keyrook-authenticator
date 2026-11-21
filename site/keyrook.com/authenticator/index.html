@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-euS3W07cgPkLXHDN85O9vXB690sp628wB81UCGRh4Z4='; style-src 'unsafe-inline'; img-src data: 'self'; media-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Keyrook Authenticator — two-factor codes in your browser</title>
-<meta name="description" content="A browser extension for your two-factor codes. Encrypted on your own computer, unable to read the websites you visit, and open source.">
+<meta name="description" content="A browser extension and an Android app for your two-factor codes. Encrypted on your own computer, unable to read the websites you visit, and open source.">
 <link rel="canonical" href="https://keyrook.com/authenticator/">
 <meta property="og:title" content="Keyrook Authenticator — two-factor codes in your browser">
 <meta property="og:description" content="Encrypted on your own computer, unable to read the websites you visit, and open source.">
@@ -310,13 +310,16 @@
     <div class="hero">
       <div>
         <h1>Your two-factor codes, <span class="mark">one click away.</span></h1>
-        <p class="lede">A browser extension for the six-digit codes that GitHub, Google,
-        your bank and everything else ask for. They are encrypted on your own
-        computer, kept in step across your browsers if you want, and the
-        extension cannot read the websites you visit.</p>
+        <p class="lede">A browser extension, and an Android app, for the six-digit
+        codes that GitHub, Google, your bank and everything else ask for. They
+        are encrypted on your own device, kept in step across your browsers and
+        your phone if you want, and the extension cannot read the websites you
+        visit.</p>
         <div class="actions">
           <a class="button" href="https://chromewebstore.google.com/detail/occcfljfhlijenkofoceocnimkfpdndl">Add to Chrome — free</a>
           <a class="secondary" href="https://microsoftedge.microsoft.com/addons/detail/lnbabkbknabedpnmdihllnbhdmolianm">Add to Microsoft Edge</a>
+          <a class="secondary" href="https://addons.mozilla.org/firefox/addon/2fa-authenticator-keyrook/">Add to Firefox</a>
+          <a class="secondary" href="https://play.google.com/store/apps/details?id=com.keyrook.authenticator">Get the Android app</a>
         </div>
         <p class="small">Free, with no ads. Open source under GPL-3.0.</p>
       </div>
@@ -419,6 +422,23 @@
 
     <section>
       <div class="next">
+        <span class="tag">Now on Firefox and Android</span>
+        <p><strong>On Firefox, and on your phone.</strong> Keyrook Authenticator
+        is on <a href="https://addons.mozilla.org/firefox/addon/2fa-authenticator-keyrook/">Firefox Add-ons</a>, sync included: you sign in with
+        Google or GitHub in a window of its own, and Firefox asks you before
+        anything about your account is sent. And it is an Android app on
+        <a href="https://play.google.com/store/apps/details?id=com.keyrook.authenticator">Google Play</a>: scan a QR code with the camera, bring
+        your accounts over from Google Authenticator, and sign in to the same
+        Keyrook account to have the same codes on your phone and your
+        computer.</p>
+        <p>Firefox has everything in 0.4 but unlocking with your fingerprint,
+        face, PIN or a security key. That unlock is built on a passkey of the
+        extension's own, and Firefox does not let an extension make one.</p>
+      </div>
+    </section>
+
+    <section>
+      <div class="next">
         <span class="tag">New in 0.4</span>
         <p><strong>Unlock with your fingerprint, face or PIN.</strong> If you
         lock the extension with a master password, it can also open with your
@@ -449,7 +469,7 @@
     <section>
       <h2>Questions, problems, security reports</h2>
       <p class="intro" style="margin-bottom:0">Write to
-      <!--email_off--><a href="mailto:brickitall.hi@gmail.com">brickitall.hi@gmail.com</a><!--/email_off-->, or open an issue
+      <!--email_off--><a href="mailto:hello@keyrook.com">hello@keyrook.com</a><!--/email_off-->, or open an issue
       <a href="https://github.com/keyrook/keyrook-authenticator/issues">on GitHub</a>.
       What the extension stores, and where, is in the
       <a href="privacy/">privacy policy</a>.</p>

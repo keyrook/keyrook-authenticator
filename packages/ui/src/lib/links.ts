@@ -39,9 +39,10 @@ const ACCOUNT_PAGE_URL = 'https://account.keyrook.com';
  * account has none, and is under `data`. `profile` changes the address, `data`
  * downloads what the server holds and deletes the account, and `activity`
  * lists 90 days of sign-ins and security changes (keyrook-account's
- * docs/settings.md): this app only links to them.
+ * docs/settings.md), and `links` turns on the link that shows codes in
+ * Passhold, which only the page can (docs/link.md): this app only links to them.
  */
-export type AccountPageView = 'devices' | 'signin' | 'recovery' | 'passkeys' | 'profile' | 'data' | 'activity';
+export type AccountPageView = 'devices' | 'signin' | 'recovery' | 'passkeys' | 'profile' | 'data' | 'activity' | 'links';
 
 export function accountPageUrl(view?: AccountPageView): string {
   const page = host().accountPageUrl ?? ACCOUNT_PAGE_URL;

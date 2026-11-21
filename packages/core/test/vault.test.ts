@@ -150,6 +150,25 @@ describe('the account, opened again', () => {
   });
 });
 
+describe('a code shown in Passhold, opened again', () => {
+  it('is still shown there, and only a plain yes is taken for one', async () => {
+    const vault = await passwordVault();
+    const shown = { ...sampleItem('GitHub', 'octocat'), inPasshold: true };
+    const kept = sampleItem('Dropbox', 'me');
+    const forged = { ...sampleItem('Slack', 'me'), inPasshold: 'yes' as never };
+    const sealed = await sealVault(vault.file, vault.dataKey, { ...vault.data, items: [shown, kept, forged] });
+
+    // The extension's worker opens the vault from disk each time it starts.
+    // Before this was kept, the switch was gone by then, and the next cycle
+    // took the code out of Passhold.
+    const [github, dropbox, slack] = (await readPayload(sealed, vault.dataKey)).items;
+    expect(github!.inPasshold).toBe(true);
+    // A vault from before the link keeps its shape.
+    expect(dropbox).not.toHaveProperty('inPasshold');
+    expect(slack).not.toHaveProperty('inPasshold');
+  });
+});
+
 describe('device protection', () => {
   it('opens with the device key and nothing else', async () => {
     const key = await deviceKey();

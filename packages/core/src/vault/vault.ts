@@ -307,6 +307,11 @@ export function normalizeItem(item: Partial<VaultItem>): VaultItem {
     groupId: item.groupId ?? null,
     favorite: item.favorite ?? false,
     domains: item.domains ?? [],
+    // Every open of the vault comes through here, and the extension's worker
+    // opens it each time it starts: without this the switch was gone a minute
+    // later, and the next cycle took the code out of Passhold (sync/link.ts).
+    // Absent stays absent, so a vault from before the link keeps its shape.
+    ...(item.inPasshold === true ? { inPasshold: true } : {}),
     createdAt: item.createdAt ?? now,
     updatedAt: item.updatedAt ?? now,
     deletedAt: item.deletedAt ?? null,

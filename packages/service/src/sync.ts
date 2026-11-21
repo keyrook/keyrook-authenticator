@@ -38,6 +38,7 @@ import {
   startRegistration,
   sealVault,
   SyncHttpError,
+  syncLink,
   syncOnce,
   unwrapDataKey,
   unwrapRecoveryWrap,
@@ -64,7 +65,7 @@ import {
   keepOnlyUnsent,
   makeDeviceRemovalProof,
 } from '@authx/core';
-import { markReplacementDue, openAccountKey, previousKeys, settleKeys } from './keys.js';
+import { markReplacementDue, openAccountKey, previousKeys, productKeyOf, settleKeys } from './keys.js';
 import { platform, syncEnabled } from './platform.js';
 import { sessionStart, tokenStore } from './tokens.js';
 import type { RemovedNotice, SecondStepAnswer, SecondStepAsked, SyncSummary } from '@authx/ui/lib/protocol.js';
@@ -578,25 +579,84 @@ export async function runSync(unlocked: UnlockedVault): Promise<{
   summary: SyncSummary;
   recovery?: AccountRecoveryState;
 }> {
-  const outcome = await syncOnce(unlocked.data, {
-    adapter: adapter(),
-    dataKey: unlocked.dataKey,
-    previousKeys: await previousKeys(unlocked.data),
-  });
+  const api = adapter();
+  const previous = await previousKeys(unlocked.data);
+  const options = { adapter: api, dataKey: unlocked.dataKey, previousKeys: previous };
+  const first = await syncOnce(unlocked.data, options);
+  let data = first.data;
+  const cycles = [first];
+
+  // After the pull, so every account the account holds is here before the
+  // link is compared with it; and with the replaced key while it is kept.
+  const linked = await syncPassholdLink(api, data, unlocked.dataKey, previous[0]);
+  if (linked) {
+    data = linked.data;
+    // What came in from Passhold goes to this app's other devices now, not a cycle later.
+    if (linked.changed > 0) {
+      const again = await syncOnce(data, options);
+      data = again.data;
+      cycles.push(again);
+    }
+  }
+  const total = (count: (outcome: typeof first) => number) => cycles.reduce((sum, outcome) => sum + count(outcome), 0);
+  // The newest kit either cycle met: the second already counts the first's as seen.
+  const recovery = [...cycles].reverse().find((outcome) => outcome.recovery)?.recovery;
 
   return {
-    data: settleKeys(outcome.data),
+    data: settleKeys(data),
     summary: {
-      pulled: outcome.pulled,
-      pushed: outcome.pushed,
-      conflicts: outcome.conflicts,
-      rejectedForLimit: outcome.rejectedForLimit,
-      rejectedRecords: outcome.rejectedRecords,
-      deleted: outcome.deleted,
+      pulled: total((outcome) => outcome.pulled),
+      pushed: total((outcome) => outcome.pushed),
+      conflicts: total((outcome) => outcome.conflicts),
+      rejectedForLimit: total((outcome) => outcome.rejectedForLimit),
+      rejectedRecords: total((outcome) => outcome.rejectedRecords),
+      deleted: total((outcome) => outcome.deleted),
       at: Date.now(),
     },
-    ...(outcome.recovery ? { recovery: outcome.recovery } : {}),
+    ...(recovery ? { recovery } : {}),
   };
+}
+
+/**
+ * One pass over the link to Passhold (core's sync/link.ts), for an account
+ * with keys per product: one made before them has no root, and so no link.
+ * Quiet when it fails: the switch stays as it was, every code stays here, and
+ * the next cycle tries again. Only a session that ended is said, as the
+ * cycle says it.
+ *
+ * A link that is not open is followed by whether the server sells plans,
+ * which decides whether a page says anything of it (core's
+ * `passholdLinkShown`). Asked after the link, not beside it: two requests at
+ * once on an expired session would both spend the one refresh token.
+ */
+async function syncPassholdLink(api: HttpSyncAdapter, data: VaultData, dataKey: CryptoKey, previousKey?: CryptoKey) {
+  const state = data.account.keys;
+  if (!state) return null;
+  let linked;
+  try {
+    linked = await syncLink(data, { api, productKey: productKeyOf(state, dataKey), ...(previousKey ? { previousKey } : {}) });
+  } catch (error) {
+    if (error instanceof SyncHttpError && error.status === 401) throw error;
+    return null;
+  }
+  if (linked.status === 'open') return linked;
+  const offered = await plansOffered(api);
+  if (offered === undefined) return linked;
+  return { ...linked, data: { ...linked.data, sync: { ...linked.data.sync, plansOffered: offered } } };
+}
+
+/**
+ * Whether the server sells plans now: `offered`, and only a plain true. One
+ * that cannot say leaves the last answer standing; one with no plans to read
+ * (a server from before billing) sells none.
+ */
+async function plansOffered(api: HttpSyncAdapter): Promise<boolean | undefined> {
+  try {
+    return (await api.billing()).offered === true;
+  } catch (error) {
+    if (error instanceof SyncHttpError && error.status === 404) return false;
+    return undefined;
+  }
 }
 
 export function listDevices(): Promise<DeviceSummary[]> {

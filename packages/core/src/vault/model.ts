@@ -88,6 +88,12 @@ export interface VaultItem {
   favorite: boolean;
   /** Origins where this item should be offered for autofill, e.g. ["github.com"]. */
   domains: string[];
+  /**
+   * Shown in Passhold too, copied into the account's link between the two
+   * apps (sync/link.ts). Absent on everything from before the link. The code
+   * stays here whatever this says.
+   */
+  inPasshold?: boolean;
   createdAt: number;
   updatedAt: number;
   /** Tombstone timestamp. Non-null items are hidden but retained for sync. */
@@ -201,6 +207,34 @@ export interface SyncState {
    * sync. A different value means the server was restored from a backup.
    */
   epoch?: string;
+  /** The link to Passhold, as this device last saw it (sync/link.ts). Absent until a cycle first asks. */
+  link?: PassholdLink;
+  /**
+   * Whether the server said it sells plans (`offered`, `GET /account/billing`)
+   * when a cycle last asked; absent before it first answers. While it does
+   * not, nothing of the link is said here unless the link is open
+   * (`passholdLinkShown`): the server's word, never a date in the code.
+   */
+  plansOffered?: boolean;
+}
+
+/** Whether the account's link to Passhold is on: `off` until the account page turns it on, `premium` while the plan does not hold it. */
+export type LinkStatus = 'open' | 'off' | 'premium';
+
+/** What this device knows of the link. Its own, like the rest of `SyncState`: never synced. */
+export interface PassholdLink {
+  status: LinkStatus;
+  /** Which link key the rest is about. A link turned off and on again has a new one, and this device starts again. */
+  key?: string;
+  /** How far this device has read the link's records. */
+  serverRev: number;
+  epoch?: string;
+  /**
+   * Each record of the link as this device last read or wrote it: its
+   * revision, and a digest of the code (null once deleted). A code here that
+   * differs is a change to send; a record above its revision, one to take.
+   */
+  records: Record<string, { rev: number; sum: string | null }>;
 }
 
 /** The decrypted contents of the vault. Never leaves memory unencrypted. */

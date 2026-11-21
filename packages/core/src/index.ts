@@ -38,6 +38,7 @@ export * from './brand/registry.js';
 
 // Sync
 export * from './sync/engine.js';
+export * from './sync/link.js';
 
 // Utilities worth exposing to app code
 export { base32Decode, base32Encode, canonicalSecret, isValidBase32 } from './util/base32.js';

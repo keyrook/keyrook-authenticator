@@ -1,0 +1,50 @@
+{
+  "inputs": {
+    "PAGE": "https://send.keyrook.com",
+    "PASSWORD": "tea at four, the blue door",
+    "ID": "B6DKvAR8u9CiSC9iHu_DmQ",
+    "SECRET": "0CwItcYuQWTB56SA7A0WYnYy6gt92Rmm_X4XDh_4u_w",
+    "GUARDED_ID": "k097ycdoEpbTGFpuDBwFEg",
+    "GUARDED_SECRET": "2Ud_4977rsh514GmyjECXUuF2GSOTI3Q3phh1aqCpOg",
+    "BODY": {
+      "text": "The alarm code is 4417.",
+      "item": {
+        "name": "Wi-Fi at home",
+        "fields": [
+          {
+            "label": "Network",
+            "value": "Lan-5G"
+          },
+          {
+            "label": "Password",
+            "value": "green kettle 92",
+            "hidden": true
+          }
+        ]
+      },
+      "files": [
+        {
+          "id": "f3QW1x0Lk2mN8pRsTuVwXy",
+          "key": "wm5VGQp0Mah/O/B1pc+mpcEWONedHHyfhnbXnz7+aLE=",
+          "name": "lease.pdf",
+          "type": "application/pdf",
+          "size": 48213
+        }
+      ],
+      "from": "Minh"
+    }
+  },
+  "url": "https://send.keyrook.com/#B6DKvAR8u9CiSC9iHu_DmQ.0CwItcYuQWTB56SA7A0WYnYy6gt92Rmm_X4XDh_4u_w",
+  "guardedUrl": "https://send.keyrook.com/#k097ycdoEpbTGFpuDBwFEg.2Ud_4977rsh514GmyjECXUuF2GSOTI3Q3phh1aqCpOg.p",
+  "access": "0ls2eycPvRVJhzD16rkrf5-gfcOKwvolsVYNV65zDjw",
+  "accessHash": "76e033dce13e3a669eefa482b4dbbd87c56dfebc2c24f6ac8d12fe093b0e081e",
+  "body": {
+    "iv": "ns+nAv4hx6zlhRKR",
+    "ct": "GHh1uLEZ/rnVeUFbcU9GOP+GURpdFV7Hd3f4JgQGR39gAM3xgds5AF140fymhbbbkKrUqAdBhco9lkYHKNo1aZh4mZcTqYxAxmgfs3VBvOtvRIvH3GtbPZRZ8THdNH22/ng5GeTRcVKpZYZ+e2JhY3f4efWtuoRgMcZT82F7M+nfY2ChH+ximncgtMGchZoQp3NESE5dYglrVUz8yyBEKw8gDPC6It6LhNE9NekWSzkJRnGQouMIIrSyeneBlaHFweVED+Jllg4oM6hg0eG1YCID5cfm4mTd5i1InpohS6AVc/mShMvqw5fo/0eSTlBimQKrwZ2rrKbY2E0dTOT6xuos/En7FJXjhTt8S+qzith5jyyb5B4gKgEhWkUm/Q5WCv1k84Hq4gOIdzNloenwTBVlcjzBNOC/JhQ9vdsK4lecPdekNI4n8geDk+DUAwbD8gQQafZzlZka6TDfZxS/VPQ1ethI"
+  },
+  "guardedAccess": "ZcRrAPJZ-YxxT_tGoywyJFOBYzkb_KJ9VCpHS6DGquk",
+  "guardedBody": {
+    "iv": "xJ/h80xpBlqs8CIB",
+    "ct": "Mh/CWntBVWmCjHRLaX+wvd35WtSV+fT0MzfINq2mRXs/IJboK9NV1Udfyfm0M+vhFEg="
+  }
+}

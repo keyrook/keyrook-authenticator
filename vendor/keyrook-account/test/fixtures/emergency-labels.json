@@ -1,0 +1,44 @@
+{
+  "inputs": {
+    "GRANTOR_ID": "3b6f1c2a-8d4e-4f5a-9b6c-7d8e9f0a1b2c",
+    "CONTACT_ID": "c4d5e6f7-a8b9-4c0d-8e1f-2a3b4c5d6e7f",
+    "PRODUCT": "passhold",
+    "GRANTOR_ROOT_PKCS8": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgTO9gYbDFyU2ztSOMEMUvNbJBkhutHHJPQ1+J8UP5hj+hRANCAARCMIe5Q2kV7aAG606BkVZG0ISN5gLi5ZJ1EALw+9ykGqfGJtjd+qUUSBIZ7i24lO+5XzA1RuxpB7VkbBJhl4DI",
+    "GRANTOR_CONTACT_PKCS8": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgGe+EHsziQuY4TuAGfhZ/+ghTFJD1ZGBZvI5lUBuuzdChRANCAAQwMZtE1aIV4lfS5oNKJrNOgKP95wN6adAWd/4QLlBQTJBmsc3IetbEhG11PJlGJGFzMkgMg7KJrV4BlTQO6BkI",
+    "CONTACT_CONTACT_PKCS8": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgZ+MTkhds+JzoD0caXdHgLpBkxXwMLq2eyydelyAb1LGhRANCAAQ8QAjCJSieSW0fdgxALJY/UZqFRzR/AcYwwS4O1ycYrTkd5ZDktcYN3+baaSeTBpjanrxwPM2AlACJICTSK0wc",
+    "GRANTOR_PRODUCT_KEY": "WCwmja0cWi1hfzB18Qe5AaL/Lt9gyheU5NFFdfnx398=",
+    "CONTACT_PRODUCT_KEY": "nFXAl3d5iGrZz1BNo9kANJzK8lDqpe2gMD0ykZB2LKA="
+  },
+  "publicKeys": {
+    "grantorRoot": "BEIwh7lDaRXtoAbrToGRVkbQhI3mAuLlknUQAvD73KQap8Ym2N36pRRIEhnuLbiU77lfMDVG7GkHtWRsEmGXgMg=",
+    "grantorContact": "BDAxm0TVohXiV9Lmg0oms06Ao/3nA3pp0BZ3/hAuUFBMkGaxzch61sSEbXU8mUYkYXMySAyDsomtXgGVNA7oGQg=",
+    "contactContact": "BDxACMIlKJ5JbR92DEAslj9RmoVHNH8BxjDBLg7XJxitOR3lkOS1xg3f5tppJ5MGmNqevHA8zYCUAIkgJNIrTBw="
+  },
+  "contactRootBox": {
+    "epk": "BJBEtGgbceEMBSESn5g3AOjbdcFNACz/Es7sKlB89y0KMhxQiaXw/ZrPOOwjl+JZVNrEDE6GdRrQrMrTpb+Oiz8=",
+    "iv": "OIUuD/6PH8mPd/zN",
+    "ct": "c0ooNn2KgMBO3iOrgsdUgGM8M5pwnZIk3aZU31reXKCfVK1c2BVz7QxiArIHmBSNPcq2nT6G/D+a46GE8LiyKg/mU6ntU3e1IPbCuliQIS0i6GwNKch6LmcDlCM6/OV3RnrwbuIAZ3Wce47v4vqDwpsRXskHHJqlbBbGc0vIVxzsWmeaIGlxrIZlBRBd8aCIM7h+Wm23Ona40w=="
+  },
+  "contactProductBox": {
+    "iv": "dBECE5xbOgZW3Bkm",
+    "ct": "WFrrg4SKpC2S30VSGznRVIkcct4GoR7i3c1mvqz2uu4msyeQBWMtCi75dc2tMuz2M6DfmJBA5jhdrYFL2aQ4kaTEWfZTbHZkNpsB5iDN384zQFFjDOrMH0Dzgld2QBd5MZ6FmxFETex/b/7rwQgXaFnKn+fbUbgrrXBNBhv8WoPixdrx3ayke0nMoEhcjAbLXB+1ijNDL3YMAw=="
+  },
+  "code": "K9RCK-WWJV9-9RHW9",
+  "pin": {
+    "iv": "/Saav+PilGBNRotZ",
+    "ct": "tJUBUPU9Q/Y+igqaordgkLMvLkOD8X31oYqMLoOOSMYnLF98OuB/TRgvCQFZ3U8nj8vCiswEx8Wmv7VFfk43Xj1YhztMExNAnIGgxXQsSC0G7bNorvdzC0WVBVBr7Daxe+rVFT0qNTr8Y62WUETSkeMkaY54u4rxbR4CuKd6i4BneA+YNbGmDDo="
+  },
+  "emergencyKeyBox": {
+    "epk": "BAumRFop5kyW4fQXfWFBaAMQ4QnRSB1He/Dqpt9Jt5Kzj7cbTdDJ/LtIo04SpdmJjFs000IN6M4zb7nSYCVon7M=",
+    "iv": "1AzKWToEjkvyI4Ov",
+    "ct": "gNsCrPLAFB8VyiqZdSwIKL5paFYQmqAFAtuq2Mhv9g5KFO0feFxVe+G0EJU6NKcl"
+  },
+  "heldBox": {
+    "iv": "TBc/BOkJxqZvphyh",
+    "ct": "aliLIDk7hzZMtw1OJXXTkbBmHyimNEpgthHXdsOuEMYBL6AdnYMxvO/759aO5pty"
+  },
+  "sample": {
+    "iv": "DV2mqwL+RJUt42DU",
+    "ct": "ON2gM8BL2iMQOKmxnWUoEvDuj1gYZEiZPe6BOKickEKNSYFwME4bb0zmsOXQzqKF0spuVuhLh8VOViXEHqv/9+8zscOScA=="
+  }
+}

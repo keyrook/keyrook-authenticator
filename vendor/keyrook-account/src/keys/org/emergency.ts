@@ -6,6 +6,10 @@
  * and only as from the one who chose them, whose key the contact takes from
  * the pinned roster. A server that handed it over early could give it to
  * nobody else.
+ *
+ * No flow seals one any more: emergency access is between any two accounts,
+ * and hands over product keys, never the root. What is here stays so that the
+ * labels keep the one meaning they had.
  */
 import { DecryptionError } from '../../crypto/aead.js';
 import { CURVE, publicPointOf } from '../../crypto/ecdh.js';

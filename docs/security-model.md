@@ -99,5 +99,5 @@ notes or pictures.
 
 ## Reporting a problem
 
-Email brickitall.hi@gmail.com with "Security" in the subject line, rather than
+Email hello@keyrook.com with "Security" in the subject line, rather than
 opening a public issue.

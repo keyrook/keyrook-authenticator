@@ -1,6 +1,6 @@
 # Privacy Policy — Keyrook Authenticator
 
-_Last updated: 11 November 2026_
+_Last updated: 21 November 2026_
 
 ## The short version
 
@@ -126,7 +126,26 @@ own privacy policy at account.keyrook.com/privacy/.
   manager, is the first. If you sign in to one with it, what that app syncs is
   stored in the same account, encrypted on your device before it is uploaded,
   and described by that app's own privacy policy. Keyrook Authenticator does
-  not read or change it.
+  not read or change it, except the codes the two apps share through a link,
+  below.
+- **Codes you show in Passhold, if you link the two apps** (from version
+  0.5.1, once Keyrook's paid plans are offered). Linking Keyrook
+  Authenticator and Passhold, which is done on account.keyrook.com, makes a
+  small store of its own in your account, under a key that only the two apps
+  hold. We keep that key encrypted under each app's own key, and cannot open
+  it. A code you switch on with **Show in Passhold** is copied into it,
+  encrypted on your device under that key: its secret and settings, its
+  issuer and account name, and the websites Passhold matches it to. A 2FA
+  code you add in Passhold is copied into it the same way, and Keyrook
+  Authenticator keeps it with your other codes. Beside each we store what we
+  store for any entry — a random identifier, a revision number, when it last
+  changed, whether it was deleted — and we know that your account links the
+  two apps, how many codes the link holds and how large they are. We cannot
+  read a code, or tell which login it goes with. To know whether to offer
+  the switch, Keyrook Authenticator asks the server whether plans are sold and
+  whether yours holds the link; it sends nothing for this. Keyrook
+  Authenticator itself stays free, and turning the link off, or a plan
+  ending, takes no code out of it.
 - **What lets you sign in, none of it usable as your password.** If your
   account has a password, it never leaves your device. It is stretched on your device into two
   unrelated keys: one stays there; the other proves your password to us, and we
@@ -285,6 +304,10 @@ which companies they are, write to us.
   account.
 - **A device you removed** (from 26 October 2026): 180 days, or until you
   delete the account or it starts over.
+- **The link to Passhold**: until you turn it off on account.keyrook.com,
+  which deletes its key and every code in it at once, or delete the account,
+  or it starts over. When a plan ends, nothing in it is deleted: Passhold
+  stops showing the codes, and every code is still in Keyrook Authenticator.
 - **Backups**: encrypted daily copies of the database are kept for 14 days on
   the server, and the off-site copies are deleted within 60 days. Deleted
   accounts disappear from backups as they expire.
@@ -377,4 +400,4 @@ takes effect.
 
 ## Contact
 
-BRICK IT ALL LLC — brickitall.hi@gmail.com
+BRICK IT ALL LLC — hello@keyrook.com

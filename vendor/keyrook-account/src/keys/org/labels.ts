@@ -42,6 +42,16 @@ export const ORG_PAGE_PIN_INFO = 'keyrook:v1:org-page-pin';
  */
 export const ORG_VOUCH_INFO = 'keyrook:v1:org-vouch';
 
+/**
+ * HKDF info: a collection's key in a box from an organiser to one member,
+ * with the public half of the generation's write key, and its private half
+ * for those who may edit. Added later, and frozen the same way, with
+ * `ORG_RECORD_SIGNATURE` and `collectionAccessAad`.
+ */
+export const COLLECTION_ACCESS_BOX_INFO = 'keyrook:v1:collection-access-box';
+/** The first field of what a write key signs: a record, a deletion or who holds a collection, of a generation that has one. */
+export const ORG_RECORD_SIGNATURE = 'keyrook:v1:org-record-signature';
+
 /** What a member key is sealed under: its owner's root, or a product's key. */
 export type MemberKeyUnder = 'root' | string;
 
@@ -129,6 +139,13 @@ export function collectionHoldersAad(orgId: string, collectionId: string, genera
   ids(orgId, collectionId);
   assertGeneration(generation);
   return utf8(`keyrook.collection-holders:v1:${orgId}:${collectionId}:${generation}`);
+}
+
+/** AAD of an access box: a collection's key and write key of one generation, from one member to another. */
+export function collectionAccessAad(orgId: string, collectionId: string, generation: number, senderId: string, recipientId: string): Uint8Array {
+  ids(orgId, collectionId, senderId, recipientId);
+  assertGeneration(generation);
+  return utf8(`keyrook.collection-access:v1:${orgId}:${collectionId}:${generation}:${senderId}:${recipientId}`);
 }
 
 /** AAD of a root handed from one member to their emergency contact. */

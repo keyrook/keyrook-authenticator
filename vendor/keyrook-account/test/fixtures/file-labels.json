@@ -1,0 +1,18 @@
+{
+  "inputs": {
+    "SMALL_ID": "k8Jd2mQ0pLx7Vb3NcR5tYw",
+    "SMALL": "The lease, page one.",
+    "LARGE_ID": "Zr4Tn9Wq1Ls6Hd0Gf2Bm8x",
+    "LARGE_SIZE": 1048581
+  },
+  "small": {
+    "key": "Psu+WrEbuMxVRiB4NDyKKuziQMvbtyHOaUc8jKQrxhA=",
+    "sealed": "q/apnqREe3B2fwcT8K0nYDzsjmRmpuFELX02GjWwghVmKXsE"
+  },
+  "large": {
+    "key": "czVz96NGbVt8QLwFz4TXzP8FlkKLN/3OVdoGdrLJw8E=",
+    "lastChunk": "p8jflTnwAyKMThBXLgDU8Ys4dhcV",
+    "sealedLength": 1048613,
+    "sha256": "J0Zq9sZUSn9jaF6iLeZ9he1jfHZjqYSr7+50PxkZ/zc="
+  }
+}

@@ -22,7 +22,7 @@ import { RatePrompt } from './RatePrompt.js';
 import { RemovedFromAccount } from '../components/RemovedFromAccount.js';
 import { StartOverWaiting } from '../components/StartOverWaiting.js';
 import { ShareSheet } from './ShareSheet.js';
-import { ItemEditor, Modal } from '../options/AccountsPanel.js';
+import { ItemEditor, Modal, passholdLinkOf } from '../options/AccountsPanel.js';
 import { SignInSheet } from './SignInSheet.js';
 import { FILL_COMMAND } from '../lib/commands.js';
 import { Keys, useShortcuts } from '../components/shortcuts.js';
@@ -374,6 +374,7 @@ export function VaultScreen({
             <ItemEditor
               item={editing}
               groups={liveGroups(data)}
+              link={passholdLinkOf(data)}
               onSave={async (patch) => {
                 await mutate({ op: 'items/update', id: editing.id, patch });
                 setEditing(null);

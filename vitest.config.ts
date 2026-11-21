@@ -22,5 +22,9 @@ export default defineConfig({
       // This app against the account server, through keyrook-account's kit.
       'integration/**/*.test.ts',
     ],
+    // keyrook-account's own, which its copied tests are written to: sealing
+    // files of several megabytes takes longer than 5 s on a machine running
+    // the whole suite.
+    testTimeout: 30_000,
   },
 });

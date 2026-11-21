@@ -586,6 +586,11 @@ export const en = {
   'editor.choose': 'Choose image…',
   'editor.websites': 'Websites',
   'editor.websitesHint': 'Comma-separated. Used to suggest this account on matching sites.',
+  // The switch that shows a code in Passhold too, through the account's link between the two apps.
+  'link.show': 'Show in Passhold',
+  'link.showHint': 'Passhold shows this code beside your login for the same website. It stays here too.',
+  'link.off': 'To show codes in Passhold, link the two apps on the account page.',
+  'link.premium': 'Showing codes in Passhold is part of Premium. Keyrook Authenticator stays free, and keeps every code.',
   'editor.note': 'Note',
   'editor.group': 'Group',
   'editor.ungrouped': 'Ungrouped',
