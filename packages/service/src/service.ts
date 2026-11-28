@@ -10,27 +10,35 @@
  */
 import {
   accountPasswordProblem,
+  addFamilyItems,
   addGroup,
   addItem,
+  advanceFamilyHotpCounter,
   advanceHotpCounter,
   applyRecoveryState,
   attachPasskeyUnlock,
   attachRecoveryKit,
   createVault,
   DecryptionError,
+  deleteFamilyItem,
   deleteGroup,
   deleteItem,
   deviceKeyring,
+  dismissFamilyLeft,
   exportDataKey,
+  findFamilyVault,
   importDataKey,
   isValidBase32,
   keyringForFile,
   moveGroup,
+  moveItemToFamily,
   passphraseKeyring,
+  pendingFamilyItems,
   pendingItems,
   hasRecoveryKit,
   readPayload,
   removeRecoveryKit,
+  restoreFamilyItem,
   restoreItem,
   rewrapVault,
   detachPasskeyUnlock,
@@ -43,6 +51,7 @@ import {
   unlockVault,
   unlockWithRecoveryKey,
   updateAccount,
+  updateFamilyItem,
   updateGroup,
   updateItem,
   updateSettings,
@@ -56,6 +65,7 @@ import {
   type VaultFile,
 } from '@authx/core';
 import { AppError, fail } from '@authx/ui/i18n/errors.js';
+import { trustFamilyKey, unlockFamilyWithPassword } from './family.js';
 import { platform, syncEnabled } from './platform.js';
 import { createSerialiser } from './serial.js';
 import {
@@ -391,7 +401,37 @@ function applyMutation(data: VaultData, mutation: Mutation): { data: VaultData }
       return { data: moveGroup(data, mutation.id, mutation.direction) };
     case 'settings/update':
       return { data: updateSettings(data, mutation.patch) };
+    case 'family/items/add':
+      requireEditableFamilyVault(data, mutation.orgId, mutation.vaultId);
+      return { data: addFamilyItems(data, mutation.orgId, mutation.vaultId, mutation.items) };
+    case 'family/items/update':
+      requireEditableFamilyVault(data, mutation.orgId, mutation.vaultId);
+      return { data: updateFamilyItem(data, mutation.orgId, mutation.vaultId, mutation.id, mutation.patch) };
+    case 'family/items/delete':
+      requireEditableFamilyVault(data, mutation.orgId, mutation.vaultId);
+      return { data: deleteFamilyItem(data, mutation.orgId, mutation.vaultId, mutation.id) };
+    case 'family/items/restore': {
+      const vault = requireEditableFamilyVault(data, mutation.orgId, mutation.vaultId);
+      const item = vault.items.find((entry) => entry.id === mutation.id);
+      if (item && !isValidBase32(item.secret)) fail('error.restoreEmpty');
+      return { data: restoreFamilyItem(data, mutation.orgId, mutation.vaultId, mutation.id) };
+    }
+    case 'family/items/advanceCounter':
+      requireEditableFamilyVault(data, mutation.orgId, mutation.vaultId);
+      return { data: advanceFamilyHotpCounter(data, mutation.orgId, mutation.vaultId, mutation.id) };
+    case 'family/items/moveToFamily':
+      requireEditableFamilyVault(data, mutation.orgId, mutation.vaultId);
+      return { data: moveItemToFamily(data, mutation.id, mutation.orgId, mutation.vaultId) };
+    case 'family/dismissLeft':
+      return { data: dismissFamilyLeft(data, mutation.orgId) };
   }
+}
+
+function requireEditableFamilyVault(data: VaultData, orgId: string, vaultId: string) {
+  const found = findFamilyVault(data, orgId, vaultId);
+  if (!found) fail('error.family.notFound');
+  if (!found.vault.canEdit) fail('error.family.viewOnly');
+  return found.vault;
 }
 
 async function requireUnlocked(): Promise<UnlockedVault> {
@@ -1081,15 +1121,30 @@ async function answer(request: VaultRequest): Promise<unknown> {
       if (isSignedIn((await requireUnlocked()).data)) fail('error.alreadySignedIn');
       return passkeyChallenge();
 
-    case 'account/passkeySignIn':
-      await serial(async () => {
+    case 'account/passkeySignIn': {
+      const joining = await serial(async () => {
         const unlocked = await requireUnlocked();
         if (isSignedIn(unlocked.data)) fail('error.alreadySignedIn');
+        const signed = await signInWithAccountPasskey(unlocked, request.touch);
         // The vault keeps opening with the device key, which now opens the
         // account's key: like any join, in the turn that read the vault.
-        await adoptInTurn(await signInWithAccountPasskey(unlocked, request.touch));
+        if (signed.kind === 'opened') await adoptInTurn(signed);
+        else if (signed.kind === 'signedIn') {
+          await saveVaultFile(signed.file);
+          keep({ ...unlocked, file: signed.file, data: signed.data });
+          broadcastChange();
+          await scheduleSync();
+        } else return signed;
+        return null;
       });
+      if (joining) {
+        // Signed in, and waiting for the key as after Google or GitHub.
+        broadcastChange();
+        const pending = await pendingView();
+        return { kind: 'join', email: joining.email, ...(pending?.provider ? { provider: pending.provider } : {}) };
+      }
       return joinedResult();
+    }
 
     case 'account/recover': {
       await serial(async () => {
@@ -1134,7 +1189,9 @@ async function answer(request: VaultRequest): Promise<unknown> {
       // ceiling — or the only copy of that change goes with the rest.
       return serial(async () => {
         let unlocked = await requireUnlocked();
-        if (isSignedIn(unlocked.data) && pendingItems(unlocked.data).length > 0) {
+        const hasPending = (data: VaultData) =>
+          pendingItems(data).length > 0 || pendingFamilyItems(data).length > 0;
+        if (isSignedIn(unlocked.data) && hasPending(unlocked.data)) {
           try {
             unlocked = (await syncInTurn(unlocked)).unlocked;
           } catch (error) {
@@ -1146,7 +1203,7 @@ async function answer(request: VaultRequest): Promise<unknown> {
             fail('error.signOutUnsynced');
           }
         }
-        if (pendingItems(unlocked.data).length > 0) fail('error.signOutUnsynced');
+        if (hasPending(unlocked.data)) fail('error.signOutUnsynced');
         await platform().timers.clear(SYNC_ALARM);
         await persist(await signOut(unlocked.data));
       });
@@ -1323,6 +1380,22 @@ async function answer(request: VaultRequest): Promise<unknown> {
       if (!summary) fail('error.notSignedIn');
       return summary;
     }
+
+    case 'family/trustMember':
+      return withSession(() =>
+        mutateVault(async (unlocked) => ({
+          data: await trustFamilyKey(unlocked, request.orgId, request.accountId, request.memberKey),
+          result: undefined,
+        })),
+      );
+
+    case 'family/unlock':
+      return withSession(() =>
+        mutateVault(async (unlocked) => ({
+          data: await unlockFamilyWithPassword(unlocked, request.orgId, request.password),
+          result: undefined,
+        })),
+      );
 
     case 'activity/ping': {
       const unlocked = await getUnlocked();

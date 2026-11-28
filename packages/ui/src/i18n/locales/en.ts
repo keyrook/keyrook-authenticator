@@ -595,6 +595,16 @@ export const en = {
   'editor.group': 'Group',
   'editor.ungrouped': 'Ungrouped',
   'editor.noGroups': 'Create a group under Accounts first.',
+  'editor.backupCodes': 'Backup codes',
+  'editor.backupCodesHint': 'Single-use recovery codes from this service, encrypted with this account.',
+  'editor.backupCodesLeft': '{remaining} of {total} left',
+  'editor.backupCodesAdd': 'Add codes',
+  'editor.backupCodesPlaceholder': 'Paste one code per line',
+  'editor.backupCodesAddButton': 'Add',
+  'editor.backupCodesMarkUsed': 'Mark as used',
+  'editor.backupCodesMarkUnused': 'Mark as unused',
+  'editor.backupCodesCopy': 'Copy code',
+  'editor.backupCodesRemove': 'Remove code',
   'editor.setupKey': 'Setup key',
   'editor.setupKeyHint': 'The secret behind this account. Anyone who sees it can generate your codes.',
   'editor.hide': 'Hide',
@@ -1050,6 +1060,11 @@ export const en = {
   'passkey.continue': 'Continue with a passkey',
   'passkey.where':
     'One you added on <link>the account page</link>, under Passkeys. The first time, Chrome asks to let Keyrook Authenticator use it.',
+  // Above the join, when a passkey signed in to an account with no password and opened nothing here.
+  'passkey.joinWhy': 'Your passkey signed you in, but it can’t unlock your codes in this browser.',
+  // The phone has no passkey for the account at all: none saved, or none its password manager will offer this app.
+  'error.passkey.noneOnPhone':
+    'No passkey for your Keyrook account is on this phone. Add one on the account page, or sign in another way.',
   'pairing.codeLabel': 'Code {code}',
   'join.title': 'Let this browser in',
   'join.subtitle':
@@ -1204,7 +1219,56 @@ export const en = {
     '<b>{email}</b> already has an account. Approve this phone from a device that is signed in to it.',
   'joinKey.subtitle.phone':
     'The key you saved when the account was made. It lets this phone in without another device.',
+  'passkey.where.phone': 'One you added on <link>the account page</link>, under Passkeys.',
+  'passkey.joinWhy.phone': 'Your passkey signed you in, but it can’t unlock your codes on this phone.',
+  'error.passkey.noUnlock.phone':
+    'Your passkey was accepted, but it can’t unlock your codes on this phone. Enter your password to finish signing in.',
+  'error.passkey.failed.phone': 'This phone could not ask for a passkey. Try again, or sign in another way.',
   'facts.autofill.phone': 'QR scanning',
+
+  // --- Family shared 2FA vaults --------------------------------------------------
+  'error.family.viewOnly': 'You can view this shared vault, not change it.',
+  'error.family.notFound': 'That shared vault is no longer available.',
+  'family.vaultsLabel': 'Vaults',
+  'family.personal': 'Personal',
+  'family.viewOnly': 'View only',
+  'family.viewOnlyHint': 'You can copy and use codes in this shared vault, but only editors can change them.',
+  'family.empty': 'No accounts in this shared vault yet.',
+  'family.leftTitle': '{names} left {family}',
+  'family.leftBody': 'Shared vault keys were rotated automatically. Change any 2FA secrets they could previously see.',
+  'family.dismiss': 'Dismiss',
+  'family.compareTitle': 'Verify {name}’s security code',
+  'family.compareBody': 'Check that {name} sees this exact code on their screen before trusting their new key.',
+  'family.compareMatch': 'Codes match',
+  'family.needsKeyTitle': 'Unlock shared vaults in {family}',
+  'family.needsKeyBody': 'Confirm your Keyrook account password once so this app can open your family’s shared 2FA vaults.',
+  'family.unlockSubmit': 'Unlock',
+  'family.openAccountPage': 'Manage on account page',
+  'family.moveTitle': 'Move to shared vault',
+  'family.moveHint': 'Share this 2FA code with everyone in the chosen family vault. It will move out of your personal vault.',
+  'family.moveButton': 'Move',
+
+  // --- Hardware security key (YKOATH over NFC on Android) ------------------------
+  'nfc.title': 'Security key',
+  'nfc.holdTitle': 'Hold your security key to the back of your phone',
+  'nfc.holdForOne': 'Hold your security key to read {name}',
+  'nfc.holdBody': 'Keep the key steady for a second until your codes appear. Secrets stay on the key.',
+  'nfc.readOnlyNote': 'Codes generated on your hardware security key. Secrets never leave the key.',
+  'nfc.empty': 'No 2FA accounts found on this security key.',
+  'nfc.scanAgain': 'Scan security key again',
+  'nfc.tryAgain': 'Try again',
+  'nfc.tapKey': 'Tap key',
+  'nfc.expired': 'Code expired — tap key to refresh',
+  'nfc.hotpPrompt': 'Counter code — tap key to generate',
+  'nfc.touchPrompt': 'Requires key touch — tap key to read',
+  'error.nfc.unsupported': 'This phone does not have NFC hardware.',
+  'error.nfc.disabled': 'NFC is turned off. Turn on NFC in your phone’s settings, then try again.',
+  'error.nfc.passwordRequired': 'This security key has an OATH password set, which is not supported yet.',
+  'error.nfc.notOath': 'No 2FA (OATH) applet was found on that key.',
+  'error.nfc.touchRequired': 'Touch the security key while holding it to the phone.',
+  'error.nfc.tagLost': 'The security key moved away too soon. Hold it steady and try again.',
+  'error.nfc.cancelled': 'Security key scan cancelled.',
+  'error.nfc.failed': 'Could not read codes from the security key. Try again.',
 
   // @@UI@@
 } satisfies Record<string, Message>;

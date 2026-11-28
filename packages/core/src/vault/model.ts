@@ -53,6 +53,76 @@ export const VAULT_SCHEMA_VERSION = 1;
 /** Bump when the on-disk envelope (kdf/wrapping) changes. */
 export const VAULT_FILE_VERSION = 1;
 
+/** One single-use backup/recovery code stored alongside a 2FA account. */
+export interface RecoveryCode {
+  code: string;
+  used: boolean;
+}
+
+/** Bounds on stored backup codes so an item stays well under the 64 KB sync record limit. */
+export const MAX_RECOVERY_CODES = 50;
+export const MAX_RECOVERY_CODE_LENGTH = 64;
+
+/**
+ * Clean untrusted backup codes (from a backup file or a remote sync record).
+ * Returns undefined when none survive so absent stays absent on existing items.
+ */
+export function normalizeRecoveryCodes(raw: unknown): RecoveryCode[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const seen = new Set<string>();
+  const clean: RecoveryCode[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue;
+    const rawCode = (entry as { code?: unknown }).code;
+    if (typeof rawCode !== 'string') continue;
+    const code = rawCode.trim().slice(0, MAX_RECOVERY_CODE_LENGTH);
+    if (!code || seen.has(code)) continue;
+    seen.add(code);
+    clean.push({ code, used: (entry as { used?: unknown }).used === true });
+    if (clean.length >= MAX_RECOVERY_CODES) break;
+  }
+  return clean.length > 0 ? clean : undefined;
+}
+
+/**
+ * Parse a pasted list of single-use backup codes (GitHub, Google, Discord, etc.).
+ * Strips leading bullet/number markers, deduplicates, and caps at MAX_RECOVERY_CODES.
+ */
+export function parseRecoveryCodesText(text: string): RecoveryCode[] {
+  const seen = new Set<string>();
+  const out: RecoveryCode[] = [];
+  for (const part of text.split(/[\r\n,;]+/)) {
+    const cleaned = part
+      .trim()
+      .replace(/^(?:[-*•]+|\d+[.)])\s+/, '')
+      .trim()
+      .slice(0, MAX_RECOVERY_CODE_LENGTH);
+    if (!cleaned || seen.has(cleaned)) continue;
+    seen.add(cleaned);
+    out.push({ code: cleaned, used: false });
+    if (out.length >= MAX_RECOVERY_CODES) break;
+  }
+  return out;
+}
+
+/** Append incoming backup codes without duplicating existing entries or exceeding the limit. */
+export function mergeRecoveryCodes(
+  existing: readonly RecoveryCode[] | undefined,
+  incoming: readonly RecoveryCode[],
+): RecoveryCode[] {
+  const base = normalizeRecoveryCodes(existing) ?? [];
+  const seen = new Set(base.map((entry) => entry.code));
+  const merged = [...base];
+  for (const entry of incoming) {
+    const code = entry.code.trim().slice(0, MAX_RECOVERY_CODE_LENGTH);
+    if (!code || seen.has(code)) continue;
+    seen.add(code);
+    merged.push({ code, used: entry.used === true });
+    if (merged.length >= MAX_RECOVERY_CODES) break;
+  }
+  return merged;
+}
+
 /**
  * One 2FA account.
  *
@@ -94,6 +164,11 @@ export interface VaultItem {
    * stays here whatever this says.
    */
   inPasshold?: boolean;
+  /**
+   * Single-use recovery/backup codes issued with this 2FA account, sealed
+   * inside the encrypted vault payload. Absent when none are saved.
+   */
+  recoveryCodes?: RecoveryCode[];
   createdAt: number;
   updatedAt: number;
   /** Tombstone timestamp. Non-null items are hidden but retained for sync. */
@@ -237,6 +312,50 @@ export interface PassholdLink {
   records: Record<string, { rev: number; sum: string | null }>;
 }
 
+/** Someone the family's roster dropped since this device last looked. */
+export interface FamilyDeparture {
+  accountId: string;
+  /** Their display name or email when noticed, falling back to accountId. */
+  name: string;
+  at: number;
+}
+
+/** Someone in the family whose key this device has not pinned yet. */
+export interface FamilyComparePrompt {
+  accountId: string;
+  name: string;
+  memberKey: string;
+  code: string;
+}
+
+/** One shared 2FA collection in a family. */
+export interface FamilyCollectionVault {
+  id: string;
+  name: string;
+  /** False when the person is set to view-only on this collection. */
+  canEdit: boolean;
+  items: VaultItem[];
+}
+
+/** What this device holds of one family, sealed inside the encrypted vault. */
+export interface FamilyVaultState {
+  orgId: string;
+  name: string;
+  role: 'owner' | 'member';
+  /** What this device pinned of the family's roster, sealed under this app's key. */
+  pinned: SealedBox | null;
+  serverRev: number;
+  epoch?: string;
+  /** True when this app has no box of the member key yet (unlock with password or account page). */
+  needsRoot?: boolean;
+  /** Set when a member's key changed and must be compared before taking anything from them. */
+  compare?: FamilyComparePrompt;
+  /** People who left the family, shown until dismissed. */
+  left: FamilyDeparture[];
+  /** Shared 2FA collections of this app that the person opens. */
+  vaults: FamilyCollectionVault[];
+}
+
 /** The decrypted contents of the vault. Never leaves memory unencrypted. */
 export interface VaultData {
   schemaVersion: number;
@@ -245,6 +364,8 @@ export interface VaultData {
   settings: VaultSettings;
   account: AccountState;
   sync: SyncState;
+  /** Shared 2FA vaults from the account's family, absent when not in one. */
+  families?: FamilyVaultState[];
 }
 
 /**

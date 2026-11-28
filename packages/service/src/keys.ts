@@ -22,16 +22,17 @@ import {
   importDataKey,
   keepOlderAuthenticatorWorking,
   LINKED_APP,
+  openFamily,
   openLink,
   openProductKey,
   replaceProductKey,
   unwrapDataKey,
   updateAccount,
   SyncHttpError,
+  HttpSyncAdapter,
   type AccountKeys,
   type AccountKeysResponse,
   type AccountKeyState,
-  type HttpSyncAdapter,
   type Keyring,
   type LoginResponse,
   type PendingStartOver,
@@ -52,6 +53,21 @@ export interface OpenedAccountKey {
   keys?: AccountKeyState;
   /** The account asks for the key to be replaced (`replaceAccountKey`). */
   mustReplace: boolean;
+}
+
+/** Thrown in place of making this app's key: whatever opened the root opens the one on the account, or nothing. */
+export class NoKeyToOpen extends Error {}
+
+/**
+ * Talks to the server as any session does, but never makes this app's key on
+ * the account: `openProductKey` would, finding none, and only the password
+ * knows which key that must be — one made under the root alone would leave
+ * every record synced under the old one unreadable.
+ */
+export class OpeningOnly extends HttpSyncAdapter {
+  override createBox(): Promise<never> {
+    return Promise.reject(new NoKeyToOpen());
+  }
 }
 
 export function keyStateOf(productKey: ProductKey, previousKey?: string): AccountKeyState {
@@ -273,6 +289,9 @@ export async function replaceAccountKey(
   // anything if this fails: each cycle opens the link with the replaced key
   // too while it is kept, and seals it again then.
   await openLink(api, productKey, LINKED_APP, previousKey).catch(() => undefined);
+  for (const family of unlocked.data.families ?? []) {
+    await openFamily(api, { productKey, orgId: family.orgId, pinned: family.pinned, previousKey }).catch(() => undefined);
+  }
   const data = updateAccount(
     {
       ...unlocked.data,

@@ -103,6 +103,37 @@ export interface Host {
    * the app down (apps/mobile). Absent, the browser's reader or jsQR.
    */
   readonly qrReader?: QrReader | undefined;
+  /**
+   * Optional hardware security key OATH reader over NFC (Android via
+   * OathNfcPlugin.java). Absent on platforms without NFC reader mode.
+   */
+  readonly hardwareOath?: HardwareOathHost | undefined;
+}
+
+/** One 2FA account read from a hardware security key via YKOATH over NFC. */
+export interface HardwareOathEntry {
+  id: string;
+  issuer: string;
+  account: string;
+  kind: 'totp' | 'hotp';
+  algorithm: 'SHA1' | 'SHA256' | 'SHA512';
+  period: number;
+  /** Current OTP code, or null for HOTP / touch-required until tapped individually. */
+  code: string | null;
+  requiresTouch: boolean;
+}
+
+/** Hardware security key YKOATH reader bridged from native NFC reader mode. */
+export interface HardwareOathHost {
+  isAvailable(): Promise<{ supported: boolean; enabled: boolean }>;
+  scanCodes(timestamp?: number): Promise<{ entries: HardwareOathEntry[]; timestamp: number }>;
+  calculateOne(input: {
+    id: string;
+    isHotp: boolean;
+    period: number;
+    timestamp?: number;
+  }): Promise<{ id: string; code: string; timestamp: number }>;
+  cancelScan(): Promise<void>;
 }
 
 /** Reads the QR codes in a picture or a camera's current frame; none, an empty list. */

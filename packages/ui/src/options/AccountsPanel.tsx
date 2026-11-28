@@ -3,23 +3,33 @@ import {
   buildOtpUri,
   canShowInPasshold,
   domainsToRecord,
+  editableFamilyVaults,
+  familyVaultsOf,
+  hasFamilyActivity,
   isValidBase32,
   matchBrand,
+  MAX_RECOVERY_CODES,
+  mergeRecoveryCodes,
   liveGroups,
   liveItems,
+  parseRecoveryCodesText,
   passholdLinkShown,
   sortItems,
+  type FamilyVaultRef,
   type Group,
   type LinkStatus,
+  type RecoveryCode,
   type VaultData,
   type VaultItem,
 } from '@authx/core';
+import { host } from '../host.js';
 import type { Mutate } from '../lib/protocol.js';
 import { AddSheet } from '../popup/AddSheet.js';
 import { BrandMark } from '../components/BrandMark.js';
+import { FamilyNotices, VaultSwitcher, type ActiveVault } from '../components/FamilyNotices.js';
 import { ICON_ACCEPT, prepareIcon } from '../components/icon-upload.js';
 import { ServiceField } from '../components/ServiceField.js';
-import { PlusIcon, QrIcon, SearchIcon, TrashIcon } from '../components/icons.js';
+import { CheckIcon, CopyIcon, PlusIcon, QrIcon, SearchIcon, TrashIcon } from '../components/icons.js';
 import { ShareOrMove } from '../components/ShareCodes.js';
 import { Button, Callout, Field, cx } from '../components/primitives.js';
 import { GroupsPanel } from './GroupsPanel.js';
@@ -53,8 +63,32 @@ export function AccountsPanel({
   const [editing, setEditing] = useState<VaultItem | null>(null);
   const [sharing, setSharing] = useState<VaultItem | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
+  const [activeVault, setActiveVault] = useState<ActiveVault>(null);
 
-  const items = useMemo(() => sortItems(liveItems(data), data.settings.sortBy), [data]);
+  const familyVaults = useMemo(() => familyVaultsOf(data), [data]);
+  const editableShared = useMemo(() => editableFamilyVaults(data), [data]);
+  const selectedShared = useMemo(
+    () =>
+      activeVault
+        ? familyVaults.find((entry) => entry.orgId === activeVault.orgId && entry.vault.id === activeVault.vaultId) ?? null
+        : null,
+    [activeVault, familyVaults],
+  );
+  useEffect(() => {
+    if (activeVault && !selectedShared) setActiveVault(null);
+  }, [activeVault, selectedShared]);
+  const canEditHere = selectedShared ? selectedShared.vault.canEdit : true;
+  const familyActive = hasFamilyActivity(data);
+
+  const sourceItems = selectedShared ? selectedShared.vault.items : data.items;
+  const items = useMemo(
+    () =>
+      sortItems(
+        selectedShared ? sourceItems.filter((item) => item.deletedAt === null) : liveItems(data),
+        data.settings.sortBy,
+      ),
+    [selectedShared, sourceItems, data],
+  );
   const [query, setQuery] = useState('');
   // The same match as the popup's search, so an account found there is found here.
   const shown = useMemo(() => {
@@ -67,10 +101,12 @@ export function AccountsPanel({
   // offered — restoring one made an account with no codes on every device.
   const deleted = useMemo(
     () =>
-      data.items
-        .filter((item) => item.deletedAt !== null && isValidBase32(item.secret))
-        .sort((a, b) => b.deletedAt! - a.deletedAt!),
-    [data.items],
+      canEditHere
+        ? sourceItems
+            .filter((item) => item.deletedAt !== null && isValidBase32(item.secret))
+            .sort((a, b) => b.deletedAt! - a.deletedAt!)
+        : [],
+    [canEditHere, sourceItems],
   );
 
   return (
@@ -79,11 +115,33 @@ export function AccountsPanel({
         title={t('accounts.title')}
         description={t('accounts.description')}
         action={
-          <Button variant="primary" onClick={() => setAdding('choose')}>
-            <PlusIcon /> {t('add.submit')}
-          </Button>
+          canEditHere ? (
+            <Button variant="primary" onClick={() => setAdding('choose')}>
+              <PlusIcon /> {t('add.submit')}
+            </Button>
+          ) : undefined
         }
       />
+
+      {familyVaults.length > 0 && (
+        <VaultSwitcher
+          vaults={familyVaults}
+          active={activeVault}
+          onSelect={(next) => {
+            setActiveVault(next);
+            setConfirmingDelete(null);
+          }}
+          className="mb-3"
+        />
+      )}
+
+      {familyActive && <FamilyNotices data={data} mutate={mutate} className="mb-3" />}
+
+      {selectedShared && !selectedShared.vault.canEdit && (
+        <div className="mb-3">
+          <Callout tone="info">{t('family.viewOnlyHint')}</Callout>
+        </div>
+      )}
 
       {/* Only once there is enough to search: an empty box over three
           accounts is clutter. */}
@@ -104,7 +162,7 @@ export function AccountsPanel({
       <Section>
         {items.length === 0 ? (
           <p className="px-4 py-10 text-center text-[13px] text-neutral-400">
-            {t('accounts.empty')}
+            {selectedShared ? t('family.empty') : t('accounts.empty')}
           </p>
         ) : shown.length === 0 ? (
           <p className="px-4 py-10 text-center text-[13px] text-neutral-400">{t('vault.noMatch', { query })}</p>
@@ -147,6 +205,22 @@ export function AccountsPanel({
                   </p>
                 </div>
 
+                {item.recoveryCodes && item.recoveryCodes.length > 0 && (
+                  <span
+                    className={cx(
+                      'hidden shrink-0 rounded-full px-2 py-0.5 text-[11px] sm:inline',
+                      item.recoveryCodes.some((entry) => !entry.used)
+                        ? 'bg-neutral-100 text-neutral-600 dark:bg-neutral-900 dark:text-neutral-400'
+                        : 'bg-yellow-100 text-yellow-800 dark:bg-yellow-500/15 dark:text-yellow-300',
+                    )}
+                  >
+                    {t('editor.backupCodesLeft', {
+                      remaining: item.recoveryCodes.filter((entry) => !entry.used).length,
+                      total: item.recoveryCodes.length,
+                    })}
+                  </span>
+                )}
+
                 {item.domains.length > 0 && (
                   <span className="hidden shrink-0 rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] text-neutral-600 sm:inline dark:bg-neutral-900 dark:text-neutral-400">
                     {item.domains[0]}
@@ -164,34 +238,42 @@ export function AccountsPanel({
                   >
                     <QrIcon />
                   </Button>
-                  <Button size="sm" onClick={() => setEditing(item)}>
-                    {t('accounts.edit')}
-                  </Button>
-                  {confirmingDelete === item.id ? (
+                  {canEditHere && (
                     <>
-                      <Button
-                        size="sm"
-                        variant="danger"
-                        onClick={async () => {
-                          await mutate({ op: 'items/delete', id: item.id });
-                          setConfirmingDelete(null);
-                        }}
-                      >
-                        {t('common.delete')}
+                      <Button size="sm" onClick={() => setEditing(item)}>
+                        {t('accounts.edit')}
                       </Button>
-                      <Button size="sm" variant="ghost" onClick={() => setConfirmingDelete(null)}>
-                        {t('common.cancel')}
-                      </Button>
+                      {confirmingDelete === item.id ? (
+                        <>
+                          <Button
+                            size="sm"
+                            variant="danger"
+                            onClick={async () => {
+                              await mutate(
+                                selectedShared
+                                  ? { op: 'family/items/delete', orgId: selectedShared.orgId, vaultId: selectedShared.vault.id, id: item.id }
+                                  : { op: 'items/delete', id: item.id },
+                              );
+                              setConfirmingDelete(null);
+                            }}
+                          >
+                            {t('common.delete')}
+                          </Button>
+                          <Button size="sm" variant="ghost" onClick={() => setConfirmingDelete(null)}>
+                            {t('common.cancel')}
+                          </Button>
+                        </>
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          aria-label={t('accounts.deleteNamed', { name: titleOf(item) })}
+                          onClick={() => setConfirmingDelete(item.id)}
+                        >
+                          <TrashIcon />
+                        </Button>
+                      )}
                     </>
-                  ) : (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      aria-label={t('accounts.deleteNamed', { name: titleOf(item) })}
-                      onClick={() => setConfirmingDelete(item.id)}
-                    >
-                      <TrashIcon />
-                    </Button>
                   )}
                 </div>
               </li>
@@ -219,7 +301,16 @@ export function AccountsPanel({
                     {t('accounts.deleted.on', { date: new Date(item.deletedAt!).toLocaleDateString(t.locale) })}
                   </p>
                 </div>
-                <Button size="sm" onClick={() => void mutate({ op: 'items/restore', id: item.id })}>
+                <Button
+                  size="sm"
+                  onClick={() =>
+                    void mutate(
+                      selectedShared
+                        ? { op: 'family/items/restore', orgId: selectedShared.orgId, vaultId: selectedShared.vault.id, id: item.id }
+                        : { op: 'items/restore', id: item.id },
+                    )
+                  }
+                >
                   {t('accounts.restore')}
                 </Button>
               </li>
@@ -228,20 +319,26 @@ export function AccountsPanel({
         </Section>
       )}
 
-      <GroupsPanel data={data} mutate={mutate} />
+      {!selectedShared && <GroupsPanel data={data} mutate={mutate} />}
 
-      {adding && (
+      {adding && canEditHere && (
         <Modal onClose={() => setAdding(null)}>
           <AddSheet
             hostname={null}
-            onAdd={(newItems) => mutate({ op: 'items/add', items: newItems })}
+            onAdd={(newItems) =>
+              mutate(
+                selectedShared
+                  ? { op: 'family/items/add', orgId: selectedShared.orgId, vaultId: selectedShared.vault.id, items: newItems }
+                  : { op: 'items/add', items: newItems },
+              )
+            }
             onClose={() => setAdding(null)}
             initialMode={adding}
             // Options is a real tab, so it survives the camera permission
             // prompt stealing focus. The popup does not, and does not ask.
             camera
             pageScan={false}
-            existing={data.items}
+            existing={sourceItems}
           />
         </Modal>
       )}
@@ -265,14 +362,27 @@ export function AccountsPanel({
         </Modal>
       )}
 
-      {editing && (
+      {editing && canEditHere && (
         <Modal size="form" onClose={() => setEditing(null)}>
           <ItemEditor
             item={editing}
-            groups={liveGroups(data)}
-            link={passholdLinkOf(data)}
+            groups={selectedShared ? [] : liveGroups(data)}
+            link={selectedShared ? undefined : passholdLinkOf(data)}
+            sharedVaults={selectedShared ? undefined : editableShared}
+            onMoveToFamily={
+              selectedShared
+                ? undefined
+                : async (orgId, vaultId) => {
+                    await mutate({ op: 'family/items/moveToFamily', id: editing.id, orgId, vaultId });
+                    setEditing(null);
+                  }
+            }
             onSave={async (patch) => {
-              await mutate({ op: 'items/update', id: editing.id, patch });
+              await mutate(
+                selectedShared
+                  ? { op: 'family/items/update', orgId: selectedShared.orgId, vaultId: selectedShared.vault.id, id: editing.id, patch }
+                  : { op: 'items/update', id: editing.id, patch },
+              );
               setEditing(null);
             }}
             onCancel={() => setEditing(null)}
@@ -345,6 +455,8 @@ export function ItemEditor({
   item,
   groups,
   link,
+  sharedVaults,
+  onMoveToFamily,
   onSave,
   onCancel,
 }: {
@@ -352,11 +464,18 @@ export function ItemEditor({
   groups: Group[];
   /** The account's link to Passhold, when there is one to speak of. */
   link?: LinkStatus;
+  /** Editable family collections this personal item can be moved into. */
+  sharedVaults?: FamilyVaultRef[];
+  onMoveToFamily?: (orgId: string, vaultId: string) => Promise<void>;
   onSave: (patch: Partial<VaultItem>) => Promise<void>;
   onCancel: () => void;
 }) {
   const t = useT();
   const [inPasshold, setInPasshold] = useState(item.inPasshold === true);
+  const [moveTarget, setMoveTarget] = useState(() =>
+    sharedVaults && sharedVaults.length > 0 ? `${sharedVaults[0]!.orgId}:${sharedVaults[0]!.vault.id}` : '',
+  );
+  const [moving, setMoving] = useState(false);
   const [issuer, setIssuer] = useState(item.issuer);
   const [label, setLabel] = useState(item.label);
   const [note, setNote] = useState(item.note);
@@ -364,20 +483,36 @@ export function ItemEditor({
   const [domains, setDomains] = useState(item.domains.join(', '));
   const [icon, setIcon] = useState(item.icon);
   const [iconError, setIconError] = useState<string | null>(null);
+  const [recoveryCodes, setRecoveryCodes] = useState<RecoveryCode[]>(() => item.recoveryCodes ?? []);
+  const [backupOpen, setBackupOpen] = useState(false);
+  const [draftCodes, setDraftCodes] = useState('');
+  const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [revealed, setRevealed] = useState(false);
   const pickIcon = useRef<HTMLInputElement>(null);
+  const remainingBackup = recoveryCodes.filter((entry) => !entry.used).length;
+
+  const commitDraftCodes = () => {
+    const parsed = parseRecoveryCodesText(draftCodes);
+    if (parsed.length === 0) return;
+    setRecoveryCodes((prev) => mergeRecoveryCodes(prev, parsed));
+    setDraftCodes('');
+  };
 
   return (
     <form
       className="flex h-full flex-col"
       onSubmit={(event) => {
         event.preventDefault();
+        const finalCodes = draftCodes.trim()
+          ? mergeRecoveryCodes(recoveryCodes, parseRecoveryCodesText(draftCodes))
+          : recoveryCodes;
         void onSave({
           issuer: issuer.trim(),
           label: label.trim(),
           note: note.trim(),
           groupId,
           icon,
+          recoveryCodes: finalCodes,
           // Only while the link is open: elsewhere the switch is not shown, and stays as it was.
           ...(link === 'open' ? { inPasshold } : {}),
           domains: domains
@@ -391,14 +526,14 @@ export function ItemEditor({
         <h2 className="text-[15px] font-semibold">{t('editor.title')}</h2>
       </header>
 
-      <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-5 scrollarea">
-        <div className="flex items-center gap-4">
+      <div className="flex flex-1 flex-col gap-3 overflow-y-auto px-5 py-4 scrollarea">
+        <div className="flex items-center gap-3.5">
           <BrandMark
             issuer={issuer}
             label={label}
             domains={item.domains}
             icon={icon}
-            size={52}
+            size={44}
           />
           <div className="min-w-0 flex-1">
             <p className="text-[13px] font-medium">{t('editor.picture')}</p>
@@ -502,68 +637,224 @@ export function ItemEditor({
             )}
           </div>
         )}
-        <Field label={t('editor.note')} value={note} onChange={(event) => setNote(event.target.value)} />
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Field label={t('editor.note')} value={note} onChange={(event) => setNote(event.target.value)} />
 
-        <div className="flex flex-col gap-1.5">
-          <label
-            htmlFor="item-group"
-            className="text-[13px] font-medium text-neutral-700 dark:text-neutral-300"
-          >
-            {t('editor.group')}
-          </label>
-          <select
-            id="item-group"
-            value={groupId ?? ''}
-            onChange={(event) => setGroupId(event.target.value || null)}
-            className="h-10 rounded-xl border border-neutral-200 bg-white px-2.5 text-sm dark:border-neutral-800 dark:bg-neutral-900"
-          >
-            <option value="">{t('editor.ungrouped')}</option>
-            {groups.map((group) => (
-              <option key={group.id} value={group.id}>
-                {group.name}
-              </option>
-            ))}
-          </select>
+          <div className="flex flex-col gap-1.5">
+            <label
+              htmlFor="item-group"
+              className="text-[13px] font-medium text-neutral-700 dark:text-neutral-300"
+            >
+              {t('editor.group')}
+            </label>
+            <select
+              id="item-group"
+              value={groupId ?? ''}
+              onChange={(event) => setGroupId(event.target.value || null)}
+              className="h-10 rounded-xl border border-neutral-200 bg-white px-2.5 text-sm dark:border-neutral-800 dark:bg-neutral-900"
+            >
+              <option value="">{t('editor.ungrouped')}</option>
+              {groups.map((group) => (
+                <option key={group.id} value={group.id}>
+                  {group.name}
+                </option>
+              ))}
+            </select>
+          </div>
           {groups.length === 0 && (
-            <p className="text-[12px] text-neutral-600 dark:text-neutral-400">
+            <p className="text-[12px] text-neutral-600 dark:text-neutral-400 sm:col-span-2">
               {t('editor.noGroups')}
             </p>
           )}
         </div>
 
-        {/* "Setup key", the name the add sheet gives the same secret. This
-            was once titled "Recovery key" — which is what Security calls the
-            key that opens the whole vault. Two of the app's most sensitive
-            things shared one name, and someone looking for the vault's could
-            reveal this instead. */}
-        <div className="rounded-xl border border-neutral-200 p-3 dark:border-neutral-800">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <p className="text-[13px] font-medium">{t('editor.setupKey')}</p>
-              <p className="mt-0.5 text-[12px] text-neutral-600 dark:text-neutral-400">
-                {t('editor.setupKeyHint')}
-              </p>
+        {sharedVaults && sharedVaults.length > 0 && onMoveToFamily && (
+          <div className="rounded-xl border border-neutral-200 p-3 dark:border-neutral-800">
+            <p className="text-[13px] font-medium">{t('family.moveTitle')}</p>
+            <p className="mt-0.5 text-[12px] leading-relaxed text-neutral-600 dark:text-neutral-400">
+              {t('family.moveHint')}
+            </p>
+            <div className="mt-2.5 flex items-center gap-2">
+              <select
+                value={moveTarget}
+                onChange={(event) => setMoveTarget(event.target.value)}
+                aria-label={t('family.moveTitle')}
+                className="h-9 min-w-0 flex-1 rounded-lg border border-neutral-200 bg-white px-2.5 text-[13px] dark:border-neutral-700 dark:bg-neutral-900"
+              >
+                {sharedVaults.map((entry) => (
+                  <option key={`${entry.orgId}:${entry.vault.id}`} value={`${entry.orgId}:${entry.vault.id}`}>
+                    {entry.vault.name}
+                  </option>
+                ))}
+              </select>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={moving || !moveTarget}
+                onClick={async () => {
+                  const sep = moveTarget.indexOf(':');
+                  if (sep < 0) return;
+                  setMoving(true);
+                  try {
+                    await onMoveToFamily(moveTarget.slice(0, sep), moveTarget.slice(sep + 1));
+                  } finally {
+                    setMoving(false);
+                  }
+                }}
+              >
+                {t('family.moveButton')}
+              </Button>
             </div>
-            <Button size="sm" onClick={() => setRevealed((value) => !value)}>
-              {revealed ? t('editor.hide') : t('editor.reveal')}
-            </Button>
           </div>
-          {revealed && (
-            <div className="mt-3 flex flex-col gap-2">
-              <code className="block break-all rounded-lg bg-neutral-100 px-3 py-2 text-[12px] dark:bg-neutral-900">
-                {item.secret}
-              </code>
-              {/* No link can be made without a key; trying threw, and the page went blank. */}
-              {isValidBase32(item.secret) && (
-                <code className="block break-all rounded-lg bg-neutral-100 px-3 py-2 text-[11px] text-neutral-600 dark:bg-neutral-900 dark:text-neutral-400">
-                  {buildOtpUri(item)}
-                </code>
-              )}
-              <Callout tone="warning">
-                {t('editor.revealWarning')}
-              </Callout>
+        )}
+
+        {/* Sensitive per-account material grouped in one bordered card:
+            single-use backup codes and the underlying setup key stay hidden
+            until explicitly revealed. */}
+        <div className="divide-y divide-neutral-200 rounded-xl border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+          <div className="px-3 py-2.5">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-[13px] font-medium">{t('editor.backupCodes')}</p>
+                <p
+                  className={cx(
+                    'mt-0.5 text-[12px]',
+                    recoveryCodes.length > 0 && remainingBackup === 0
+                      ? 'text-yellow-700 dark:text-yellow-300'
+                      : 'text-neutral-600 dark:text-neutral-400',
+                  )}
+                >
+                  {recoveryCodes.length > 0
+                    ? t('editor.backupCodesLeft', { remaining: remainingBackup, total: recoveryCodes.length })
+                    : t('editor.backupCodesHint')}
+                </p>
+              </div>
+              <Button size="sm" onClick={() => setBackupOpen((value) => !value)}>
+                {backupOpen
+                  ? t('editor.hide')
+                  : recoveryCodes.length > 0
+                    ? t('editor.reveal')
+                    : t('editor.backupCodesAdd')}
+              </Button>
             </div>
-          )}
+            {backupOpen && (
+              <div className="mt-3 flex flex-col gap-2.5">
+                {recoveryCodes.length > 0 && (
+                  <ul className="flex flex-col gap-1.5">
+                    {recoveryCodes.map((entry) => (
+                      <li
+                        key={entry.code}
+                        className="flex items-center gap-2 rounded-lg bg-neutral-100 px-2.5 py-1.5 dark:bg-neutral-800/70"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={entry.used}
+                          aria-label={entry.used ? t('editor.backupCodesMarkUnused') : t('editor.backupCodesMarkUsed')}
+                          onChange={() =>
+                            setRecoveryCodes((prev) =>
+                              prev.map((row) => (row.code === entry.code ? { ...row, used: !row.used } : row)),
+                            )
+                          }
+                          className="h-4 w-4 shrink-0 cursor-pointer accent-brand-500"
+                        />
+                        <code
+                          className={cx(
+                            'code-digits min-w-0 flex-1 break-all text-[12.5px]',
+                            entry.used && 'text-neutral-400 line-through dark:text-neutral-500',
+                          )}
+                        >
+                          {entry.code}
+                        </code>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void host().copy(entry.code);
+                            setCopiedCode(entry.code);
+                            setTimeout(() => setCopiedCode((cur) => (cur === entry.code ? null : cur)), 1400);
+                          }}
+                          aria-label={copiedCode === entry.code ? t('row.copied') : t('editor.backupCodesCopy')}
+                          className={cx(
+                            'rounded-md p-1 text-[14px] transition',
+                            copiedCode === entry.code
+                              ? 'text-green-600 dark:text-green-400'
+                              : 'text-neutral-500 hover:bg-neutral-200 hover:text-neutral-800 dark:hover:bg-neutral-700 dark:hover:text-neutral-100',
+                          )}
+                        >
+                          {copiedCode === entry.code ? <CheckIcon /> : <CopyIcon />}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setRecoveryCodes((prev) => prev.filter((row) => row.code !== entry.code))
+                          }
+                          aria-label={t('editor.backupCodesRemove')}
+                          className="rounded-md p-1 text-[14px] text-neutral-500 transition hover:bg-neutral-200 hover:text-red-600 dark:hover:bg-neutral-700 dark:hover:text-red-300"
+                        >
+                          <TrashIcon />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {recoveryCodes.length < MAX_RECOVERY_CODES && (
+                  <div className="flex flex-col gap-2">
+                    <textarea
+                      rows={3}
+                      value={draftCodes}
+                      onChange={(event) => setDraftCodes(event.target.value)}
+                      placeholder={t('editor.backupCodesPlaceholder')}
+                      aria-label={t('editor.backupCodesPlaceholder')}
+                      className="code-digits w-full rounded-lg border border-neutral-200 bg-white px-2.5 py-2 text-[12px] placeholder:font-sans placeholder:text-neutral-400 focus:border-brand-500 dark:border-neutral-700 dark:bg-neutral-900"
+                    />
+                    <div className="flex justify-end">
+                      <Button
+                        size="sm"
+                        disabled={draftCodes.trim().length === 0}
+                        onClick={commitDraftCodes}
+                      >
+                        {t('editor.backupCodesAddButton')}
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* "Setup key", the name the add sheet gives the same secret. This
+              was once titled "Recovery key" — which is what Security calls the
+              key that opens the whole vault. Two of the app's most sensitive
+              things shared one name, and someone looking for the vault's could
+              reveal this instead. */}
+          <div className="px-3 py-2.5">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-[13px] font-medium">{t('editor.setupKey')}</p>
+                <p className="mt-0.5 text-[12px] text-neutral-600 dark:text-neutral-400">
+                  {t('editor.setupKeyHint')}
+                </p>
+              </div>
+              <Button size="sm" onClick={() => setRevealed((value) => !value)}>
+                {revealed ? t('editor.hide') : t('editor.reveal')}
+              </Button>
+            </div>
+            {revealed && (
+              <div className="mt-3 flex flex-col gap-2">
+                <code className="block break-all rounded-lg bg-neutral-100 px-3 py-2 text-[12px] dark:bg-neutral-900">
+                  {item.secret}
+                </code>
+                {/* No link can be made without a key; trying threw, and the page went blank. */}
+                {isValidBase32(item.secret) && (
+                  <code className="block break-all rounded-lg bg-neutral-100 px-3 py-2 text-[11px] text-neutral-600 dark:bg-neutral-900 dark:text-neutral-400">
+                    {buildOtpUri(item)}
+                  </code>
+                )}
+                <Callout tone="warning">
+                  {t('editor.revealWarning')}
+                </Callout>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 

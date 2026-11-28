@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="{{CSP}}">
+<title>Keyrook Authenticator — two-factor codes in your browser and on your phone</title>
+<meta name="description" content="Keyrook Authenticator makes your two-factor codes and fills them in, in Chrome, Edge, Firefox and Brave and on Android. Encrypted on your own device, unable to read the websites you visit, open source and free.">
+<link rel="canonical" href="https://keyrook.com/authenticator/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Keyrook">
+<meta property="og:title" content="Keyrook Authenticator — your two-factor codes, one click away">
+<meta property="og:description" content="Encrypted on your own device, unable to read the websites you visit, open source and free.">
+<meta property="og:url" content="https://keyrook.com/authenticator/">
+<meta property="og:image" content="https://keyrook.com/authenticator/icon.png?v=3">
+<meta name="twitter:card" content="summary">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="{{theme:light}}">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="{{theme:dark}}">
+{{FAVICON}}
+<!-- Built by authenticator-x's scripts/render-intro.mjs from site/src/intro.html,
+     with keyrook.com's own build at {{KEYROOK_SITE}}: its header, footer and
+     stylesheet, so this page is one of keyrook.com's. Keyrook Authenticator as
+     the stores ship it: 0.5 in Chrome, Edge and Firefox, 0.1 on Android. Brave
+     installs it from the Chrome Web Store. Nothing here is fetched from
+     anywhere else and no script runs; the film plays from this folder. -->
+<style>{{STYLE}}</style>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Keyrook Authenticator","url":"https://keyrook.com/authenticator/","applicationCategory":"SecurityApplication","operatingSystem":"Chrome, Microsoft Edge, Firefox, Brave, Android","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"license":"https://www.gnu.org/licenses/gpl-3.0.html","publisher":{"@type":"Organization","name":"Keyrook","url":"https://keyrook.com/"}}
+</script>
+</head>
+<body class="kr-body">
+
+{{include:header}}
+
+<main class="bands">
+  <section class="hero">
+    <div class="wrap hero-text">
+      <p class="product-badge">{{authenticator}}<span><b>Keyrook Authenticator</b><span class="by kr-caption">by Keyrook</span></span></p>
+      <h1 class="kr-display">Your two&#8209;factor codes, <span class="underlined">one click away.{{underline}}</span></h1>
+      <p class="lede kr-body-lg">Keyrook Authenticator makes the six-digit codes your accounts ask
+      for, and fills them into the page for you. They are encrypted on your own device, kept in
+      step across your browsers and your phone if you want, and the extension cannot read the
+      websites you visit.</p>
+      <ul class="platforms" aria-label="Get Keyrook Authenticator">
+        <li><a class="platform kr-press" href="https://chromewebstore.google.com/detail/occcfljfhlijenkofoceocnimkfpdndl">{{logo:googlechrome}}<span><b>Chrome</b><span class="kr-caption">Chrome Web Store</span></span></a></li>
+        <li><a class="platform kr-press" href="https://microsoftedge.microsoft.com/addons/detail/lnbabkbknabedpnmdihllnbhdmolianm">{{logo:microsoftedge}}<span><b>Edge</b><span class="kr-caption">Edge Add-ons</span></span></a></li>
+        <li><a class="platform kr-press" href="https://addons.mozilla.org/firefox/addon/2fa-authenticator-keyrook/">{{logo:firefoxbrowser}}<span><b>Firefox</b><span class="kr-caption">Firefox Add-ons</span></span></a></li>
+        <!-- Brave has no store of its own: it installs from the Chrome Web Store. -->
+        <li><a class="platform kr-press" href="https://chromewebstore.google.com/detail/occcfljfhlijenkofoceocnimkfpdndl">{{logo:brave}}<span><b>Brave</b><span class="kr-caption">Chrome Web Store</span></span></a></li>
+        <li><a class="platform kr-press" href="https://play.google.com/store/apps/details?id=com.keyrook.authenticator">{{logo:googleplay}}<span><b>Android</b><span class="kr-caption">Google Play</span></span></a></li>
+      </ul>
+      <p class="release kr-small">{{icon:info}}<span>Free, with no ads, and open source. No account needed: without one, nothing leaves your device.</span></p>
+    </div>
+
+    <!-- Keyrook Authenticator on a page that asks for a code: its window,
+         opened from the toolbar, offers the account for this site first,
+         and Fill puts the code in the field. -->
+    <div class="stage stage-codes">
+      <div class="wrap">
+        <div class="browser" role="img" aria-label="A browser on a two-step sign-in page: Keyrook Authenticator's window offers the Northwind account first, with its code ready to fill, and the code is in the page's field.">
+          <div class="browser-bar">
+            <span class="dots"><i></i><i></i><i></i></span>
+            <span class="address kr-small">{{icon:lock}}<span><b>northwind.example</b>/sign-in/verify</span></span>
+            <span class="toolbar"><span class="toolbar-on">{{authenticator:small}}</span></span>
+          </div>
+          <div class="browser-page">
+            <div class="site">
+              <p class="site-brand"><span class="site-logo">N</span>Northwind</p>
+              <div class="site-card">
+                <p class="site-title kr-h4">Two-step verification</p>
+                <p class="site-note kr-small">Enter the six-digit code from your authenticator app.</p>
+                <span class="site-label kr-small">Code</span>
+                <span class="site-field is-focused"><span class="field-code">281 207</span>{{authenticator:small}}</span>
+                <span class="site-button kr-small">Verify</span>
+              </div>
+            </div>
+
+            <div class="app app-authenticator">
+              <div class="app-bar">
+                {{authenticator:small}}
+                <span class="app-search">{{icon:search}}Search accounts</span>
+                {{icon:plus}}{{icon:settings}}
+              </div>
+              <p class="app-meta kr-caption"><span>8 accounts · synced as <!--email_off-->alex@example.com<!--/email_off--></span></p>
+              <p class="app-group kr-caption">For northwind.example</p>
+              <div class="code-row is-here">
+                <span class="app-tile tile-blue">N</span>
+                <span class="code-text"><span class="code-name">Northwind</span><span class="code-digits">281 207</span><span class="muted"><!--email_off-->alex@example.com<!--/email_off--></span></span>
+                <span class="app-fill">Fill</span><span class="count">{{ring}}<span>21</span></span>
+              </div>
+              <p class="app-group kr-caption">Work</p>
+              <div class="code-row">
+                <span class="app-tile">{{logo:github}}</span>
+                <span class="code-text"><span class="code-name">GitHub</span><span class="code-digits">073 371</span><span class="muted"><!--email_off-->octocat@example.com<!--/email_off--></span></span>
+                {{icon:copy}}<span class="count">{{ring}}<span>21</span></span>
+              </div>
+              <div class="code-row">
+                <span class="app-tile">{{logo:cloudflare}}</span>
+                <span class="code-text"><span class="code-name">Cloudflare</span><span class="code-digits">704 413</span><span class="muted"><!--email_off-->ops@example.com<!--/email_off--></span></span>
+                {{icon:copy}}<span class="count">{{ring}}<span>21</span></span>
+              </div>
+              <div class="code-row">
+                <span class="app-tile">{{logo:stripe}}</span>
+                <span class="code-text"><span class="code-name">Stripe</span><span class="code-digits">344 969</span><span class="muted"><!--email_off-->billing@example.com<!--/email_off--></span></span>
+                {{icon:copy}}<span class="count">{{ring}}<span>21</span></span>
+              </div>
+              <p class="app-foot kr-caption"><span>{{icon:shield-check}}Encrypted on this device</span><span>{{icon:code}}Open source</span></p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="wrap">
+      <ul class="proof kr-small">
+        <li>{{badge:lock}}<span><b>AES-256-GCM</b>on your device</span></li>
+        <li>{{badge:cloud-check}}<span><b>Synced</b>end to end, optional</span></li>
+        <li>{{badge:code}}<span><b>Open source</b>under GPL-3.0</span></li>
+        <li>{{badge:eye-off}}<span><b>No trackers</b>no ads, no analytics</span></li>
+        <li>{{badge:language}}<span><b>50 languages</b>light or dark</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="features" class="band">
+    <div class="wrap">
+      <header class="section-head">
+        <p class="kicker kr-small">What it does</p>
+        <h2 class="kr-h1">Everything you need to sign in.</h2>
+        <p class="intro kr-body-lg">It works with any site that offers an authenticator app — the
+        standard six-digit codes — and with Steam Guard.</p>
+      </header>
+
+      <article class="product">
+        <div class="product-text">
+          <p class="claim kr-h2">Filled in with one click.</p>
+          <p class="product-lede kr-body-lg">On a page that asks for a code, Keyrook Authenticator
+          shows that site's account first. One click fills the code into the page, or copies it.</p>
+          <ul class="checks">
+            <li>{{tick:green}}Alt+Shift+F fills it without opening the window</li>
+            <li>{{tick:green}}The shortcut fills only where one account is certain</li>
+            <li>{{tick:green}}It works on the tab you open it on, and only then</li>
+          </ul>
+        </div>
+        <div class="product-shot">
+          <div class="app app-authenticator" role="img" aria-label="Keyrook Authenticator's window on northwind.example: the site's account first, with its code and a Fill button, and the shortcut that fills it without opening the window.">
+            <p class="app-group kr-caption">For northwind.example</p>
+            <div class="code-row is-here">
+              <span class="app-tile tile-blue">N</span>
+              <span class="code-text"><span class="code-name">Northwind</span><span class="code-digits">281 207</span><span class="muted"><!--email_off-->alex@example.com<!--/email_off--></span></span>
+              <span class="app-fill">Fill</span><span class="count">{{ring}}<span>21</span></span>
+            </div>
+            <p class="app-hint kr-caption">{{icon:keyboard}}<span><kbd>Alt</kbd><kbd>Shift</kbd><kbd>F</kbd> fills it without opening this</span></p>
+          </div>
+        </div>
+      </article>
+
+      <article class="product is-flipped">
+        <div class="product-text">
+          <p class="claim kr-h2">Set up from the page itself.</p>
+          <p class="product-lede kr-body-lg">Turning on two-factor sign-in? Scan the QR code
+          straight from the page you are setting it up on — or with your webcam, from a
+          screenshot, or by typing the setup key.</p>
+          <ul class="checks">
+            <li>{{tick:green}}The picture is read on your device, and never kept</li>
+            <li>{{tick:green}}Steam Guard codes too, beside the six-digit ones</li>
+            <li>{{tick:green}}Recognises the service, and puts its logo beside it</li>
+          </ul>
+        </div>
+        <div class="product-shot">
+          <div class="prompt" role="img" aria-label="Keyrook Authenticator's ways to add an account: scan the QR code on this page, scan with the camera, choose a screenshot, or enter a setup key.">
+            <p class="prompt-head">{{authenticator:small}}<b>Add an account</b>{{icon:close}}</p>
+            <p class="fill-item is-active"><span class="app-tile">{{icon:scan}}</span><span class="fill-text"><span>Scan the QR code on this page</span><span class="muted kr-caption">github.com/settings/security</span></span></p>
+            <p class="fill-item"><span class="app-tile">{{icon:camera}}</span><span class="fill-text"><span>Scan with your camera</span></span></p>
+            <p class="fill-item"><span class="app-tile">{{icon:image}}</span><span class="fill-text"><span>Choose a screenshot</span></span></p>
+            <p class="fill-item"><span class="app-tile">{{icon:keyboard}}</span><span class="fill-text"><span>Enter a setup key</span></span></p>
+          </div>
+        </div>
+      </article>
+
+      <article class="product">
+        <div class="product-text">
+          <p class="claim kr-h2">Bring your accounts. Leave whenever you like.</p>
+          <p class="product-lede kr-body-lg">Move in from Google Authenticator by scanning its
+          transfer codes, or from another app's export. And when you want to go, Keyrook
+          Authenticator shows each account's setup code for any other app to scan.</p>
+          <ul class="checks">
+            <li>{{tick:green}}Your phone's codes on your computer in a couple of minutes</li>
+            <li>{{tick:green}}Encrypted backups you keep yourself</li>
+            <li>{{tick:green}}Nothing kept hostage: every account can leave</li>
+          </ul>
+        </div>
+        <div class="product-shot">
+          <div class="prompt" role="img" aria-label="Moving in: Google Authenticator's transfer codes scanned, and twelve accounts added.">
+            <p class="prompt-head">{{authenticator:small}}<b>Moving in from Google Authenticator</b></p>
+            <p class="prompt-body"><span class="app-tile tile-green">{{icon:qr}}</span><span class="fill-text"><span>2 of 2 transfer codes scanned</span><span class="muted kr-caption">12 accounts, ready to add</span></span></p>
+            <p class="prompt-actions kr-small"><span class="prompt-never">Scan another</span><span class="prompt-save">Add 12 accounts</span></p>
+          </div>
+        </div>
+      </article>
+
+      <article class="product is-flipped">
+        <div class="product-text">
+          <p class="claim kr-h2">Share a code, never the secret.</p>
+          <p class="product-lede kr-body-lg">When someone else needs to sign in to a shared
+          account, send them its codes by link, for five minutes up to an hour. The codes are
+          worked out ahead on your device; the secret never leaves it.</p>
+          <ul class="checks">
+            <li>{{tick:green}}The codes ride in the part of a link no server receives</li>
+            <li>{{tick:green}}The link stops working when its time is up</li>
+            <li>{{tick:green}}Steam Guard codes can be shared the same way</li>
+          </ul>
+        </div>
+        <div class="product-shot">
+          <div class="prompt" role="img" aria-label="Sharing GitHub's codes by link for 15 minutes: the codes go, the secret stays on this device.">
+            <p class="prompt-head">{{authenticator:small}}<b>Share GitHub's codes</b>{{icon:close}}</p>
+            <p class="prompt-body"><span class="app-tile">{{logo:github}}</span><span class="fill-text"><span>For the next 15 minutes</span><span class="muted kr-caption">The codes go; the secret stays here</span></span></p>
+            <p class="prompt-actions kr-small"><span class="prompt-never">{{icon:timer}}15 min</span><span class="prompt-save">Copy link</span></p>
+          </div>
+        </div>
+      </article>
+
+      <div class="standards">
+        <p class="kr-small">Moves in from</p>
+        <ul class="chips kr-small">
+          <li>Google Authenticator</li><li>Aegis</li><li>2FAS</li><li>Bitwarden</li><li>Proton</li>
+          <li>Ente Auth</li><li>andOTP</li><li>FreeOTP+</li><li>Steam Desktop Authenticator</li>
+          <li>Apple Passwords</li><li>1Password</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="sync" class="band band-sunken">
+    <div class="wrap split-band">
+      <div>
+        <p class="kicker kr-small">On every browser, and your phone</p>
+        <h2 class="kr-h1">Sign in once. Your codes follow you.</h2>
+        <p class="intro kr-body-lg">Sync is optional, and free. Each account is sealed on your
+        device before it is sent: Keyrook's server stores it, and learns no secret, no name and no
+        site.</p>
+        <ul class="checks">
+          <li>{{tick:green}}The same codes in each browser you sign in to, and on your phone</li>
+          <li>{{tick:green}}Back again on a new device if one is lost</li>
+          <li>{{tick:green}}Signed out, it takes the account's codes off the browser</li>
+        </ul>
+      </div>
+      <ul class="features">
+        <li>{{badge:sign-in}}
+          <h3 class="kr-h4">Google, GitHub or an email</h3>
+          <p>Make your free Keyrook account with Google or GitHub, or with an email address and a
+          password of its own — the same account Passhold uses. In Chrome and Edge, a passkey
+          signs you in too.</p></li>
+        <li>{{badge:fingerprint}}
+          <h3 class="kr-h4">Opened with a touch</h3>
+          <p>Lock it with a master password, and Touch ID, Windows Hello or a security key can
+          open it too, in Chrome and Edge. Your fingerprint never reaches the extension.</p></li>
+        <li>{{badge:devices}}
+          <h3 class="kr-h4">A new browser, let in by you</h3>
+          <p>An account made with Google or GitHub has no password: a new browser gets your codes
+          only when one already signed in approves it, once both show the same code.</p></li>
+        <li>{{badge:recovery}}
+          <h3 class="kr-h4">A recovery key only you hold</h3>
+          <p>Your account comes with one, for the day nothing else is left. Keyrook holds nothing
+          that opens your codes.</p></li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="video" class="band">
+    <div class="wrap">
+      <header class="section-head">
+        <p class="kicker kr-small">See it</p>
+        <h2 class="kr-h1">Eighty seconds, start to finish.</h2>
+        <p class="intro kr-body-lg">Filling a code, adding an account, moving in from your phone,
+        and sync between browsers. With captions.</p>
+      </header>
+      <video class="tour" controls preload="none" playsinline width="1280" height="720"
+        poster="video/poster.png" aria-label="Keyrook Authenticator, an 80-second tour">
+        <source src="video/keyrook-authenticator.mp4" type="video/mp4">
+        <track kind="captions" src="video/keyrook-authenticator.en.vtt" srclang="en" label="English">
+      </video>
+      <p class="tour-note kr-small">Played from this site: nothing loads until you press play.
+      Also <a href="https://www.youtube.com/watch?v=2yPwUKm7N80">on YouTube</a>.</p>
+    </div>
+  </section>
+
+  <section id="security" class="band band-sunken">
+    <div class="wrap">
+      <header class="section-head">
+        <p class="kicker kr-small">Security</p>
+        <h2 class="kr-h1">An authenticator that knows as little as it can.</h2>
+        <p class="intro kr-body-lg">It holds the second half of every login you protect. So it
+        seals everything on your device, reads no website, and shows its work.</p>
+      </header>
+      <ul class="pillars">
+        <li class="pillar">{{badge:lock}}
+          <h3 class="kr-h4">Sealed on your device</h3>
+          <p>Your accounts are encrypted with AES‑256‑GCM under a key only you hold. Nothing
+          readable is ever written to disk.</p></li>
+        <li class="pillar">{{badge:browser}}
+          <h3 class="kr-h4">No access to websites</h3>
+          <p>It asks for no permission to read or change the sites you visit. Scanning and filling
+          work only on the tab you open it on, at the moment you open it.</p></li>
+        <li class="pillar">{{badge:cloud-check}}
+          <h3 class="kr-h4">A server that cannot read</h3>
+          <p>Keyrook's server stores what you sync and cannot open it. A record it alters or
+          moves will not open, and an older one cannot replace a newer one.</p></li>
+        <li class="pillar">{{badge:eye-off}}
+          <h3 class="kr-h4">Nothing reports back</h3>
+          <p>No ads, trackers or analytics. Service logos are built in, never fetched, so no
+          website learns which accounts you keep.</p></li>
+        <li class="pillar">{{badge:code}}
+          <h3 class="kr-h4">Open, and built the same</h3>
+          <p>The extension and its encryption are published under GPL-3.0. Build it yourself and
+          compare: the store's archive is byte for byte what the source makes.</p></li>
+        <li class="pillar">{{badge:shield-check}}
+          <h3 class="kr-h4">Tested against itself</h3>
+          <p>Every security claim has a test that tries to break it, from a hostile server to a
+          backup made to lie.</p></li>
+      </ul>
+
+      <div class="limits">
+        <div class="limits-head">{{badge:warning}}<h3 class="kr-h3">What it does not protect against</h3></div>
+        <ul>
+          <li><b>Losing every way back.</b> With no account and no backup, a lost device takes its
+          codes with it. With an account, forget the password and lose the recovery key, and
+          nobody can open your codes — not Keyrook, not anyone.</li>
+          <li><b>Malware on the computer.</b> A vault that opens without a password cannot keep out
+          a program running as you; a master password helps.</li>
+          <li><b>Approving a stranger.</b> Whoever controls your Google or GitHub account, and
+          talks you into approving their browser, gets your codes.</li>
+          <li><b>Someone at your computer</b> while the vault is open.</li>
+        </ul>
+      </div>
+      <p class="onward"><a href="/security/authenticator/">Read Keyrook Authenticator's security model{{icon:arrow-right}}</a></p>
+    </div>
+  </section>
+
+  <section id="free" class="band">
+    <div class="wrap">
+      <header class="section-head">
+        <p class="kicker kr-small">Price</p>
+        <h2 class="kr-display">Free, <span class="underlined">every feature.{{underline}}</span></h2>
+        <p class="intro kr-body-lg">There is no paid version of Keyrook Authenticator.
+        Sync is included, and there are no ads.</p>
+      </header>
+      <ul class="free-points kr-small">
+        <li>{{tick:green}}Sync included</li>
+        <li>{{tick:green}}No ads</li>
+        <li>{{tick:green}}No account needed</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="questions" class="band band-sunken">
+    <div class="wrap faq-wrap">
+      <header class="section-head">
+        <p class="kicker kr-small">Questions</p>
+        <h2 class="kr-h1">Before you start.</h2>
+      </header>
+      <div class="faq">
+        <details>
+          <summary><span class="kr-h4">Do I need a Keyrook account?</span>{{icon:plus}}</summary>
+          <p>No. Without one, everything works on your device and nothing leaves it. A free
+          Keyrook account is what keeps your browsers and your phone in step, and brings your
+          codes back on a new device.</p>
+        </details>
+        <details>
+          <summary><span class="kr-h4">Can Keyrook see my codes?</span>{{icon:plus}}</summary>
+          <p>No. Each account is encrypted on your device before it is sent, with a key Keyrook
+          never receives. Keyrook stores what you sync and cannot read it — not the secret, not
+          the name, not the site.</p>
+        </details>
+        <details>
+          <summary><span class="kr-h4">Which browsers and phones does it work on?</span>{{icon:plus}}</summary>
+          <p>Chrome, Microsoft Edge and Firefox, on Windows, macOS and Linux. Brave installs it
+          from the Chrome Web Store, as do other browsers that take Chrome's extensions. And
+          Android phones, from Google Play. Firefox has everything but unlocking with your
+          fingerprint or a security key, which it does not let an extension do. There is no
+          iPhone app yet.</p>
+        </details>
+        <details>
+          <summary><span class="kr-h4">How do I move my codes from Google Authenticator?</span>{{icon:plus}}</summary>
+          <p>In Google Authenticator, choose Transfer accounts, then Export, and scan the codes
+          it shows with Keyrook Authenticator's camera. <a href="/guides/#from-google">How to</a>.</p>
+        </details>
+        <details>
+          <summary><span class="kr-h4">What if I lose my phone or computer?</span>{{icon:plus}}</summary>
+          <p>With a Keyrook account, sign in on the new one and your codes come back. Without
+          one, keep an encrypted backup — Settings, then Backup &amp; import — somewhere other
+          than the device itself.</p>
+        </details>
+        <details>
+          <summary><span class="kr-h4">Can I use it beside Passhold?</span>{{icon:plus}}</summary>
+          <p>Yes. They share your Keyrook account and keep separate things: Keyrook Authenticator
+          your two-factor codes, <a href="/passhold/">Passhold</a> your passwords. Each has a key
+          of its own, so nothing Passhold holds opens your codes.</p>
+        </details>
+        <details>
+          <summary><span class="kr-h4">No extension at hand?</span>{{icon:plus}}</summary>
+          <p>Paste a setup key into <a href="/authenticator/code/">the code page</a> and get the
+          current code. It is worked out in that page, never sent anywhere and never kept — and
+          the page's own security policy, enforced by your browser, is what makes that so.</p>
+        </details>
+        <details>
+          <summary><span class="kr-h4">Something wrong, or a security report?</span>{{icon:plus}}</summary>
+          <p>Write to <!--email_off--><a href="mailto:hello@keyrook.com">hello@keyrook.com</a><!--/email_off-->,
+          or <a href="https://github.com/keyrook/keyrook-authenticator/issues">open an issue on
+          GitHub</a>. What the extension keeps, and where, is in its
+          <a href="/authenticator/privacy/">privacy policy</a>.</p>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <section id="get" class="band get">
+    <div class="wrap">
+      <div class="get-head">
+        {{authenticator}}
+        <div>
+          <h2 class="kr-display">Get Keyrook Authenticator</h2>
+          <p class="intro kr-body-lg">Free, for your browser and your Android phone.</p>
+        </div>
+      </div>
+      <div class="get-cards">
+        <div class="get-card">
+          <div class="product-head">
+            {{authenticator}}
+            <div>
+              <h3 class="kr-h3">Keyrook Authenticator</h3>
+              <p class="meta kr-small">Two-factor codes · free · 50 languages</p>
+            </div>
+          </div>
+          <ul class="platforms" aria-label="Get Keyrook Authenticator">
+            <li><a class="platform kr-press" href="https://chromewebstore.google.com/detail/occcfljfhlijenkofoceocnimkfpdndl">{{logo:googlechrome}}<span><b>Chrome</b><span class="kr-caption">Chrome Web Store</span></span></a></li>
+            <li><a class="platform kr-press" href="https://microsoftedge.microsoft.com/addons/detail/lnbabkbknabedpnmdihllnbhdmolianm">{{logo:microsoftedge}}<span><b>Edge</b><span class="kr-caption">Edge Add-ons</span></span></a></li>
+            <li><a class="platform kr-press" href="https://addons.mozilla.org/firefox/addon/2fa-authenticator-keyrook/">{{logo:firefoxbrowser}}<span><b>Firefox</b><span class="kr-caption">Firefox Add-ons</span></span></a></li>
+            <li><a class="platform kr-press" href="https://chromewebstore.google.com/detail/occcfljfhlijenkofoceocnimkfpdndl">{{logo:brave}}<span><b>Brave</b><span class="kr-caption">Chrome Web Store</span></span></a></li>
+            <li><a class="platform kr-press" href="https://play.google.com/store/apps/details?id=com.keyrook.authenticator">{{logo:googleplay}}<span><b>Android</b><span class="kr-caption">Google Play</span></span></a></li>
+          </ul>
+          <p class="card-links kr-small"><a href="/guides/#add">How to start</a><a href="https://github.com/keyrook/keyrook-authenticator">Source code</a><a href="/authenticator/privacy/">Privacy policy</a></p>
+        </div>
+        <div class="get-card">
+          <div class="product-head">
+            {{passhold}}
+            <div>
+              <h3 class="kr-h3">Passhold</h3>
+              <p class="meta kr-small">Password manager · free forever</p>
+            </div>
+          </div>
+          <ul class="platforms" aria-label="Get Passhold">
+            <li><a class="platform kr-press" href="https://chromewebstore.google.com/detail/kpdeebmeokoggpcjbnabffjejppaecng">{{logo:googlechrome}}<span><b>Chrome</b><span class="kr-caption">Chrome Web Store</span></span></a></li>
+            <li><a class="platform kr-press" href="https://microsoftedge.microsoft.com/addons/detail/genbljljdddlokbbbnedphejagfhbmai">{{logo:microsoftedge}}<span><b>Edge</b><span class="kr-caption">Edge Add-ons</span></span></a></li>
+            <li><a class="platform kr-press" href="https://chromewebstore.google.com/detail/kpdeebmeokoggpcjbnabffjejppaecng">{{logo:brave}}<span><b>Brave</b><span class="kr-caption">Chrome Web Store</span></span></a></li>
+            <li><a class="platform kr-press" href="https://play.google.com/store/apps/details?id=com.keyrook.passhold">{{logo:googleplay}}<span><b>Android</b><span class="kr-caption">Google Play</span></span></a></li>
+            <li><a class="platform kr-press" href="https://vault.keyrook.com/">{{icon:globe}}<span><b>Web vault</b><span class="kr-caption">Any browser, iPhone too</span></span></a></li>
+          </ul>
+          <p class="card-links kr-small"><a href="/passhold/">About Passhold</a></p>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+{{include:footer}}
+</body>
+</html>

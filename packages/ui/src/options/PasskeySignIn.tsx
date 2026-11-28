@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { send, BackgroundError, type ProviderOffer, type SignInResult } from '../lib/protocol.js';
+import { send, BackgroundError, type PasskeyToJoin, type ProviderOffer, type SignInResult } from '../lib/protocol.js';
 import { accountPageUrl } from '../lib/links.js';
 import { host } from '../host.js';
 import { KeyIcon } from '../components/icons.js';
@@ -40,12 +40,19 @@ const valuesOf = (cause: unknown) =>
 export function PasskeyButton({
   onSignedIn,
   onFallback,
+  onJoin,
   autoStart = false,
   onAutoStarted,
 }: {
   onSignedIn: (result: SignInResult) => void;
   /** It signed in to an account with a password, and opened nothing: that form, with the address. */
   onFallback?: (fallback: PasskeyFallback) => void;
+  /**
+   * It signed in to an account with no password, and opened nothing: the
+   * session is kept, and the key comes from a device already signed in or
+   * from the recovery key, as after Google or GitHub.
+   */
+  onJoin: (join: PasskeyToJoin) => void;
   /**
    * Asks the passkey once this turns true, when Chrome already lets this app
    * use the account page's: the popup's button sent the person here for
@@ -71,7 +78,7 @@ export function PasskeyButton({
     void passkeys
       .touch(() => send({ type: 'account/passkeyChallenge' }))
       .then((touch) => send({ type: 'account/passkeySignIn', touch }))
-      .then(onSignedIn, (cause: unknown) => {
+      .then((result) => ('kind' in result ? onJoin(result) : onSignedIn(result)), (cause: unknown) => {
         const message = errorText(cause);
         if (keyOf(cause) === 'error.passkey.noUnlock' && onFallback) {
           const email = valuesOf(cause)?.email;

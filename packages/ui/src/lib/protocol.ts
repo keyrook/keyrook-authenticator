@@ -80,7 +80,14 @@ export type Mutation =
   | { op: 'groups/rename'; id: string; name: string }
   | { op: 'groups/delete'; id: string }
   | { op: 'groups/move'; id: string; direction: -1 | 1 }
-  | { op: 'settings/update'; patch: Partial<VaultSettings> };
+  | { op: 'settings/update'; patch: Partial<VaultSettings> }
+  | { op: 'family/items/add'; orgId: string; vaultId: string; items: VaultItem[] }
+  | { op: 'family/items/update'; orgId: string; vaultId: string; id: string; patch: Partial<VaultItem> }
+  | { op: 'family/items/delete'; orgId: string; vaultId: string; id: string }
+  | { op: 'family/items/restore'; orgId: string; vaultId: string; id: string }
+  | { op: 'family/items/advanceCounter'; orgId: string; vaultId: string; id: string }
+  | { op: 'family/items/moveToFamily'; id: string; orgId: string; vaultId: string }
+  | { op: 'family/dismissLeft'; orgId: string };
 
 export type Request =
   | { type: 'vault/status' }
@@ -153,7 +160,10 @@ export type Request =
   /**
    * Join an account with one of its passkeys, touched for that challenge: one
    * that unlocks opens the account's root, and the root this app's key. Only
-   * a vault that opens with the device key, which goes on doing so.
+   * a vault that opens with the device key, which goes on doing so. One that
+   * opens nothing leaves an account with no password waiting to join, as
+   * Google or GitHub would (`PasskeyToJoin`), and sends one with a password to
+   * its password (`error.passkey.noUnlock`).
    */
   | { type: 'account/passkeySignIn'; touch: PasskeyTouchSent }
   /**
@@ -231,6 +241,9 @@ export type Request =
   | { type: 'pairing/accept'; id: string }
   | { type: 'pairing/approve'; id: string }
   | { type: 'pairing/deny'; id: string }
+  /** Family shared vaults: trust a compared member key, or unlock the family key once with the account password. */
+  | { type: 'family/trustMember'; orgId: string; accountId: string; memberKey: string }
+  | { type: 'family/unlock'; orgId: string; password: string }
   | { type: 'activity/ping' }
   | { type: 'tab/context' }
   | { type: 'tab/captureQr' }
@@ -284,12 +297,26 @@ export interface SignUpResult extends SignInResult {
 export interface ProviderPending {
   /** `secondStep`: the account asks for one before there is a session. */
   kind: 'signup' | 'join' | 'secondStep';
-  provider: SignInProvider;
+  /** Absent only when joining after a passkey whose session named no provider. */
+  provider?: SignInProvider | undefined;
   email: string;
   /** Joining, and the account's other browsers have been asked. */
   asked: boolean;
   /** At the second step: the account has passkeys, and one may answer it. */
   passkeys?: boolean;
+  /** Joining because a passkey signed in and opened nothing here. */
+  byPasskey?: boolean;
+}
+
+/**
+ * A passkey signed in to an account with no password and opened nothing here
+ * — it gave no PRF answer, or one that opens no key: the session is kept, and
+ * the key comes from a device already signed in, or the recovery key.
+ */
+export interface PasskeyToJoin {
+  kind: 'join';
+  email: string;
+  provider?: SignInProvider | undefined;
 }
 
 /** How this server signs people in besides a password, and how it hands a sign-in back. */
@@ -401,7 +428,9 @@ export type ResponseFor<R extends Request> = R extends { type: `provider/${strin
         ? SignUpResult
       : R extends { type: 'account/signIn' }
         ? SignInResult | SecondStepAsked
-      : R extends { type: 'account/recover' } | { type: 'account/passkeySignIn' }
+      : R extends { type: 'account/passkeySignIn' }
+        ? SignInResult | PasskeyToJoin
+      : R extends { type: 'account/recover' }
         ? SignInResult
       : R extends { type: 'account/secondStepChallenge' }
         ? PasskeySignInOptions

@@ -1,12 +1,12 @@
 /**
  * Builds the site's two script pages from their templates and scripts — the
  * code page, https://keyrook.com/authenticator/code/, and the page a shared
- * link opens, /share/ — and keeps the intro page's policy current:
+ * link opens, /share/ — and checks the intro page's policy:
  *
  *   site/src/code.html + site/src/code.ts    →  site/keyrook.com/authenticator/code/index.html
  *   site/src/share.html + site/src/share.ts  →  site/keyrook.com/authenticator/share/index.html
- *   site/keyrook.com/authenticator/index.html           its Content Security Policy, from its script
- *   both                                                 Keyrook's tokens and icons (scripts/site-brand.mjs)
+ *   site/keyrook.com/authenticator/index.html           checked: its policy allows its stylesheet, and no script
+ *   both script pages                                    Keyrook's tokens and icons (scripts/site-brand.mjs)
  *
  *   node scripts/render-site.mjs            write it
  *   node scripts/render-site.mjs --check    fail if it is out of date (CI)
@@ -39,16 +39,12 @@ const sha256 = (text) => createHash('sha256').update(text, 'utf8').digest('base6
  * Every page allows no connection and no script but its own, so a script
  * injected into a page on its way to the browser does not run.
  */
-const policy = (scriptHash, { video = false } = {}) =>
+const policy = (scriptHash) =>
   [
     "default-src 'none'",
     `script-src 'sha256-${scriptHash}'`,
     "style-src 'unsafe-inline'",
-    // The intro page plays the promo video from its own folder: the poster is
-    // an image, the film and its captions are media. Still nothing from any
-    // other host, so watching it tells no one but keyrook.com.
-    video ? "img-src data: 'self'" : 'img-src data:',
-    ...(video ? ["media-src 'self'"] : []),
+    'img-src data:',
     "base-uri 'none'",
     "form-action 'none'",
   ].join('; ');
@@ -78,22 +74,24 @@ async function render({ template: templatePath, entry }) {
     .replace('{{SCRIPT}}', () => script);
 }
 
-// The intro page is edited by hand; only its policy is written here, from
-// the one inline script it has.
-const intro = withBrand(readFileSync(INTRO, 'utf8'), 'the intro page');
-const introScripts = [...intro.matchAll(/<script data-cfasync="false">([\s\S]*?)<\/script>/g)];
-if (introScripts.length !== 1 || intro.split('<script').length !== 2) {
-  throw new Error('The intro page must have exactly one script, as <script data-cfasync="false">.');
+// The intro page is keyrook.com's build of site/src/intro.html
+// (scripts/render-intro.mjs), which needs the keyrook.com repository. What can
+// be checked without it is checked here: no script runs, and the policy allows
+// the page's own stylesheet, by its hash, and media from its folder for the film.
+const intro = readFileSync(INTRO, 'utf8');
+const introStyles = [...intro.matchAll(/<style>([\s\S]*?)<\/style>/g)];
+const introPolicy = intro.match(/<meta http-equiv="Content-Security-Policy" content="([^"]*)">/)?.[1] ?? '';
+if (introStyles.length !== 1 || !introPolicy.includes(`style-src 'sha256-${sha256(introStyles[0][1])}'`)) {
+  throw new Error("The intro page's policy does not allow its one stylesheet by hash. Run: node scripts/render-intro.mjs");
 }
-const introPage = intro.replace(
-  /<meta http-equiv="Content-Security-Policy" content="[^"]*">/,
-  () => `<meta http-equiv="Content-Security-Policy" content="${policy(sha256(introScripts[0][1]), { video: true })}">`,
-);
-if (introPage === intro && !intro.includes(policy(sha256(introScripts[0][1]), { video: true }))) {
-  throw new Error('The intro page has no Content-Security-Policy <meta> to fill in.');
+if (!introPolicy.includes("media-src 'self'") || /script-src/.test(introPolicy)) {
+  throw new Error("The intro page's policy must allow media from its folder, and no script.");
+}
+for (const tag of intro.match(/<script[^>]*>/g) ?? []) {
+  if (tag !== '<script type="application/ld+json">') throw new Error(`The intro page runs no script (${tag}).`);
 }
 
-const outputs = [...(await Promise.all(PAGES.map(async (page) => [page.out, await render(page)]))), [INTRO, introPage]];
+const outputs = await Promise.all(PAGES.map(async (page) => [page.out, await render(page)]));
 if (process.argv.includes('--check')) {
   let stale = false;
   for (const [path, contents] of outputs) {

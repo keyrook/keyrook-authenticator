@@ -194,6 +194,9 @@ export const KNOWN_MESSAGES: Record<string, MessageKey> = {
   'The codes in Passhold are part of Premium.': 'link.premium',
   'These apps are not linked.': 'link.off',
   'There is no such link.': 'link.off',
+  // Family shared 2FA vaults.
+  'You can view this vault, not change it.': 'error.family.viewOnly',
+  'That is not a collection of yours in this family.': 'error.family.notFound',
   // The browser, when the network or the server is not there.
   'Failed to fetch': 'error.offline',
   'NetworkError when attempting to fetch resource.': 'error.offline',

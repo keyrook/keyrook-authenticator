@@ -40,6 +40,11 @@ const ON_A_PHONE = {
   'join.subtitle': 'join.subtitle.phone',
   'joinKey.subtitle': 'joinKey.subtitle.phone',
   'facts.autofill': 'facts.autofill.phone',
+  // The account's passkeys, which Android hands the app through Credential Manager.
+  'passkey.where': 'passkey.where.phone',
+  'passkey.joinWhy': 'passkey.joinWhy.phone',
+  'error.passkey.noUnlock': 'error.passkey.noUnlock.phone',
+  'error.passkey.failed': 'error.passkey.failed.phone',
 } as const satisfies Partial<Record<MessageKey, MessageKey>>;
 
 /**

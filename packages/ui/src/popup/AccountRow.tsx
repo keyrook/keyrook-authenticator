@@ -16,6 +16,10 @@ export interface AccountRowProps {
   hideCodes: boolean;
   copied: boolean;
   canFill: boolean;
+  /** View-only shared vault item: hides mutating controls while allowing copy and fill. */
+  readOnly?: boolean;
+  /** Optional shared vault badge shown beside the title (e.g. on cross-vault suggestions). */
+  badge?: string;
   onCopy: () => void;
   onFill: () => void;
   onToggleFavorite: () => void;
@@ -37,6 +41,8 @@ function PopupAccountRow({
   hideCodes,
   copied,
   canFill,
+  readOnly = false,
+  badge,
   onCopy,
   onFill,
   onToggleFavorite,
@@ -72,8 +78,15 @@ function PopupAccountRow({
           {/* A name keeps its own direction: "Amazon (production)" read right
               to left lost its bracket and its beginning. It still lines up
               with the page. */}
-          <span dir="auto" className="w-0 min-w-full truncate text-[13px] font-medium text-neutral-800 rtl:text-right dark:text-neutral-100">
-            {titleOf(item)}
+          <span className="flex w-0 min-w-full items-center gap-1.5">
+            <span dir="auto" className="min-w-0 truncate text-[13px] font-medium text-neutral-800 rtl:text-right dark:text-neutral-100">
+              {titleOf(item)}
+            </span>
+            {badge && (
+              <span className="shrink-0 rounded-full bg-brand-50 px-1.5 py-0.5 text-[10px] font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
+                {badge}
+              </span>
+            )}
           </span>
           <span
             className={cx(
@@ -108,20 +121,22 @@ function PopupAccountRow({
               <QrIcon />
             </button>
           )}
-          <button
-            type="button"
-            onClick={onToggleFavorite}
-            aria-label={item.favorite ? t('row.favouriteRemove') : t('row.favouriteAdd')}
-            aria-pressed={item.favorite}
-            className={cx(
-              'rounded-lg p-1.5 text-base transition',
-              item.favorite
-                ? 'text-yellow-500'
-                : 'text-neutral-300 opacity-0 group-hover:opacity-100 hover:text-neutral-500 app:opacity-100 dark:text-neutral-700 dark:hover:text-neutral-500',
-            )}
-          >
-            <StarIcon filled={item.favorite} />
-          </button>
+          {!readOnly && (
+            <button
+              type="button"
+              onClick={onToggleFavorite}
+              aria-label={item.favorite ? t('row.favouriteRemove') : t('row.favouriteAdd')}
+              aria-pressed={item.favorite}
+              className={cx(
+                'rounded-lg p-1.5 text-base transition',
+                item.favorite
+                  ? 'text-yellow-500'
+                  : 'text-neutral-300 opacity-0 group-hover:opacity-100 hover:text-neutral-500 app:opacity-100 dark:text-neutral-700 dark:hover:text-neutral-500',
+              )}
+            >
+              <StarIcon filled={item.favorite} />
+            </button>
+          )}
 
           {canFill && (
             <Button
@@ -155,15 +170,17 @@ function PopupAccountRow({
           </button>
 
           {item.type === 'hotp' ? (
-            <button
-              type="button"
-              onClick={onAdvanceCounter}
-              aria-label={t('row.next')}
-              title={t('row.counter', { counter: String(item.counter) })}
-              className="rounded-lg p-1.5 text-base text-neutral-400 transition hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
-            >
-              <RefreshIcon />
-            </button>
+            !readOnly && (
+              <button
+                type="button"
+                onClick={onAdvanceCounter}
+                aria-label={t('row.next')}
+                title={t('row.counter', { counter: String(item.counter) })}
+                className="rounded-lg p-1.5 text-base text-neutral-400 transition hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
+              >
+                <RefreshIcon />
+              </button>
+            )
           ) : (
             <CountdownRing remaining={window_.remaining} period={item.period} />
           )}
@@ -181,7 +198,7 @@ function PopupAccountRow({
  * sits on the row: icons on every line made a list of controls of it.
  */
 function PhoneAccountRow(props: AccountRowProps) {
-  const { item, code, now, onCopy, onAdvanceCounter } = props;
+  const { item, code, now, readOnly = false, badge, onCopy, onAdvanceCounter } = props;
   const t = useT();
   const [sheet, setSheet] = useState(false);
   const subtitle = itemSubtitle(item);
@@ -209,6 +226,11 @@ function PhoneAccountRow(props: AccountRowProps) {
             <span dir="auto" className="truncate text-[14.5px] font-medium text-neutral-900 rtl:text-right dark:text-neutral-100">
               {titleOf(item)}
             </span>
+            {badge && (
+              <span className="shrink-0 rounded-full bg-brand-50 px-1.5 py-0.5 text-[10.5px] font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
+                {badge}
+              </span>
+            )}
             {item.favorite && <StarIcon filled className="shrink-0 text-[12px] text-yellow-500" />}
           </span>
           {subtitle && (
@@ -231,7 +253,7 @@ function PhoneAccountRow(props: AccountRowProps) {
       {/* A counter's next code is asked for, not waited for: its button sits
           where the time left would. Outside the row's own button, which a
           button cannot be inside. */}
-      {item.type === 'hotp' && (
+      {item.type === 'hotp' && !readOnly && (
         <button
           type="button"
           onClick={onAdvanceCounter}
@@ -257,6 +279,7 @@ function AccountSheet({
   now,
   subtitle,
   late,
+  readOnly = false,
   onCopy,
   onToggleFavorite,
   onAdvanceCounter,
@@ -307,14 +330,16 @@ function AccountSheet({
             {code === undefined ? '••• •••' : formatCode(code)}
           </span>
           {item.type === 'hotp' ? (
-            <button
-              type="button"
-              onClick={onAdvanceCounter}
-              aria-label={t('row.next')}
-              className="grid place-items-center rounded-full text-[22px] text-neutral-500 active:bg-neutral-200 dark:text-neutral-400 dark:active:bg-neutral-800"
-            >
-              <RefreshIcon />
-            </button>
+            !readOnly && (
+              <button
+                type="button"
+                onClick={onAdvanceCounter}
+                aria-label={t('row.next')}
+                className="grid place-items-center rounded-full text-[22px] text-neutral-500 active:bg-neutral-200 dark:text-neutral-400 dark:active:bg-neutral-800"
+              >
+                <RefreshIcon />
+              </button>
+            )
           ) : (
             <CountdownRing remaining={window_.remaining} period={item.period} className="scale-125" />
           )}
@@ -325,15 +350,27 @@ function AccountSheet({
           </Button>
         </div>
         <ul>
-          <SheetAction icon={<StarIcon filled={item.favorite} />} onClick={then(onToggleFavorite)}>
-            {item.favorite ? t('row.favouriteRemove') : t('row.favouriteAdd')}
-          </SheetAction>
+          {!readOnly && (
+            <SheetAction icon={<StarIcon filled={item.favorite} />} onClick={then(onToggleFavorite)}>
+              {item.favorite ? t('row.favouriteRemove') : t('row.favouriteAdd')}
+            </SheetAction>
+          )}
           <SheetAction icon={<QrIcon />} onClick={then(onShare)}>
             {t('row.share')}
           </SheetAction>
           {onEdit && (
             <SheetAction icon={<EditIcon />} onClick={then(onEdit)}>
-              {t('accounts.edit')}
+              <span className="flex flex-1 items-center justify-between gap-2">
+                <span>{t('accounts.edit')}</span>
+                {item.recoveryCodes && item.recoveryCodes.length > 0 && (
+                  <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11.5px] text-neutral-600 dark:bg-neutral-800 dark:text-neutral-400">
+                    {t('editor.backupCodesLeft', {
+                      remaining: item.recoveryCodes.filter((entry) => !entry.used).length,
+                      total: item.recoveryCodes.length,
+                    })}
+                  </span>
+                )}
+              </span>
             </SheetAction>
           )}
           {onDelete &&

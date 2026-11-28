@@ -20,9 +20,14 @@ import {
   DEFAULT_ACCOUNT,
   DEFAULT_SETTINGS,
   isStoredIcon,
+  normalizeRecoveryCodes,
   VAULT_FILE_VERSION,
   VAULT_SCHEMA_VERSION,
   type AccountState,
+  type FamilyCollectionVault,
+  type FamilyComparePrompt,
+  type FamilyDeparture,
+  type FamilyVaultState,
   type Group,
   type ProtectionMode,
   type VaultData,
@@ -234,6 +239,7 @@ export function migrateVaultData(raw: VaultData): VaultData {
       'This vault was created by a newer version of Keyrook Authenticator. Please update before opening it.',
     );
   }
+  const families = migrateFamilies(raw.families);
   return {
     schemaVersion: VAULT_SCHEMA_VERSION,
     items: Array.isArray(raw.items) ? raw.items.map(normalizeItem) : [],
@@ -245,7 +251,60 @@ export function migrateVaultData(raw: VaultData): VaultData {
     // again, was taken for one with a password.
     account: migrateAccount(raw.account),
     sync: raw.sync ?? { deviceId: newId(), serverRev: 0, lastSyncAt: null },
+    ...(families ? { families } : {}),
   };
+}
+
+function migrateFamilies(raw: unknown): FamilyVaultState[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  const out: FamilyVaultState[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue;
+    const f = entry as Partial<FamilyVaultState>;
+    if (typeof f.orgId !== 'string' || !f.orgId) continue;
+    const vaults: FamilyCollectionVault[] = Array.isArray(f.vaults)
+      ? (f.vaults as unknown[])
+          .filter((v): v is Partial<FamilyCollectionVault> => Boolean(v && typeof v === 'object' && typeof (v as { id?: unknown }).id === 'string'))
+          .map((v) => ({
+            id: v.id!,
+            name: typeof v.name === 'string' ? v.name : '',
+            canEdit: v.canEdit !== false,
+            items: Array.isArray(v.items) ? v.items.map((item) => ({ ...normalizeItem(item), groupId: null })) : [],
+          }))
+      : [];
+    const left: FamilyDeparture[] = Array.isArray(f.left)
+      ? f.left.filter(
+          (entry): entry is FamilyDeparture =>
+            Boolean(entry && typeof entry === 'object' && typeof entry.accountId === 'string' && typeof entry.name === 'string' && typeof entry.at === 'number'),
+        )
+      : [];
+    const rawCompare = f.compare as Partial<FamilyComparePrompt> | undefined;
+    const compare =
+      rawCompare &&
+      typeof rawCompare.accountId === 'string' &&
+      typeof rawCompare.name === 'string' &&
+      typeof rawCompare.memberKey === 'string' &&
+      typeof rawCompare.code === 'string'
+        ? { accountId: rawCompare.accountId, name: rawCompare.name, memberKey: rawCompare.memberKey, code: rawCompare.code }
+        : undefined;
+    const pinned =
+      f.pinned && typeof f.pinned === 'object' && typeof f.pinned.iv === 'string' && typeof f.pinned.ct === 'string'
+        ? f.pinned
+        : null;
+    out.push({
+      orgId: f.orgId,
+      name: typeof f.name === 'string' ? f.name : '',
+      role: f.role === 'owner' ? 'owner' : 'member',
+      pinned,
+      serverRev: typeof f.serverRev === 'number' ? f.serverRev : 0,
+      ...(typeof f.epoch === 'string' ? { epoch: f.epoch } : {}),
+      ...(f.needsRoot === true ? { needsRoot: true } : {}),
+      ...(compare ? { compare } : {}),
+      left,
+      vaults,
+    });
+  }
+  return out.length > 0 ? out : undefined;
 }
 
 function migrateAccount(raw: Partial<AccountState> | undefined): AccountState {
@@ -289,6 +348,7 @@ function migrateSettings(raw: Partial<VaultSettings> | undefined): VaultSettings
 
 export function normalizeItem(item: Partial<VaultItem>): VaultItem {
   const now = Date.now();
+  const recoveryCodes = normalizeRecoveryCodes(item.recoveryCodes);
   return {
     id: item.id ?? newId(),
     type: item.type ?? 'totp',
@@ -312,6 +372,7 @@ export function normalizeItem(item: Partial<VaultItem>): VaultItem {
     // later, and the next cycle took the code out of Passhold (sync/link.ts).
     // Absent stays absent, so a vault from before the link keeps its shape.
     ...(item.inPasshold === true ? { inPasshold: true } : {}),
+    ...(recoveryCodes ? { recoveryCodes } : {}),
     createdAt: item.createdAt ?? now,
     updatedAt: item.updatedAt ?? now,
     deletedAt: item.deletedAt ?? null,
@@ -368,9 +429,16 @@ export function updateItem(
 ): VaultData {
   return {
     ...data,
-    items: data.items.map((item) =>
-      item.id === id ? { ...item, ...patch, updatedAt: Date.now(), rev: item.rev + 1 } : item,
-    ),
+    items: data.items.map((item) => {
+      if (item.id !== id) return item;
+      const next: VaultItem = { ...item, ...patch, updatedAt: Date.now(), rev: item.rev + 1 };
+      if ('recoveryCodes' in patch) {
+        const clean = normalizeRecoveryCodes(patch.recoveryCodes);
+        if (clean) next.recoveryCodes = clean;
+        else delete next.recoveryCodes;
+      }
+      return next;
+    }),
   };
 }
 

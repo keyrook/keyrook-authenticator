@@ -1,0 +1,40 @@
+/* Keyrook Authenticator's page: what it adds to keyrook.com's site.css, and
+   nothing that restyles the rest. scripts/render-intro.mjs appends it. */
+
+/* The sign-in page in the hero asks for a code, and has it: typed by the extension. */
+.site-note { margin-bottom: var(--kr-space-2); color: var(--kr-text-muted); }
+.field-code { font: 600 18px/1 var(--kr-font-mono); letter-spacing: .08em; font-variant-numeric: tabular-nums; }
+/* The site's own account, offered first. */
+.code-row.is-here { background: var(--kr-surface-sunken); }
+
+/* keyrook.com shows only the page on a phone; here the window is the point, so
+   it is the page that gives way. */
+@media (max-width: 759px) {
+  .stage-codes .browser-page .app { display: block; margin: 0 auto; }
+  .stage-codes .site { display: none; }
+  .stage-codes .browser-page { padding: var(--kr-space-5) var(--kr-space-4) var(--kr-space-8); }
+}
+
+/* A window drawn on its own, beside a feature. */
+.product-shot .app { margin: 0 auto; }
+.app-hint {
+  display: flex; align-items: center; gap: var(--kr-space-2); margin-top: var(--kr-space-2);
+  padding: var(--kr-space-3) var(--kr-space-4); color: var(--kr-text-muted); border-top: 1px solid var(--kr-line);
+}
+.app-hint .icon { width: 16px; height: 16px; flex: none; }
+.app-hint kbd {
+  display: inline-block; margin-right: var(--kr-space-1); padding: 0 var(--kr-space-1);
+  font: 600 11px/18px var(--kr-font-mono); color: var(--kr-text); background: var(--kr-surface-sunken);
+  border: 1px solid var(--kr-line); border-radius: 4px;
+}
+/* The ways to add an account: Passhold's list rows, in a card of their own. */
+.prompt .fill-item .app-tile .icon { color: var(--kr-action); }
+.prompt .fill-item:last-child { margin-bottom: var(--kr-space-2); }
+.prompt .fill-text .muted { color: var(--kr-text-muted); }
+
+/* The film, played from this folder, framed as the windows are. */
+.tour {
+  display: block; width: 100%; height: auto; max-width: 64rem; margin: 0 auto; background: var(--kr-neutral-950);
+  border: var(--kr-line-pen) solid var(--frame); border-radius: var(--kr-space-4); box-shadow: var(--kr-shadow-floating);
+}
+.tour-note { margin-top: var(--kr-space-5); text-align: center; color: var(--kr-text-muted); }

@@ -1,6 +1,6 @@
 # Privacy Policy — Keyrook Authenticator
 
-_Last updated: 21 November 2026_
+_Last updated: 28 November 2026_
 
 ## The short version
 
@@ -24,7 +24,7 @@ is said under "On an Android phone", and what is different in Firefox under
 ### What the extension stores
 
 - **Your two-factor accounts** — the issuer, the account name, the shared
-  secret needed to generate codes, and any note or picture you add. These are
+  secret needed to generate codes, and any backup codes, note or picture you add. These are
   encrypted with AES-256-GCM before they are written to disk, using either that
   device's key or your master password.
 - **If you unlock with your fingerprint, face or PIN, or with a security
@@ -85,7 +85,15 @@ the phone, which other apps cannot read. What differs:
 - **Pictures and files you pick** in the phone's own picker are read on the
   phone. The app is shown nothing else: not your other apps, your photos,
   your contacts or your location. It asks for no permission but the camera,
-  and Android's ordinary one to use the internet, which only sync needs.
+  optional NFC (only when you tap a hardware security key to read its codes,
+  below), and Android's ordinary one to use the internet, which only sync needs.
+- **NFC for hardware security keys, only while you tap one** (from Android
+  version 0.2.0). When you open the Security Key screen and hold a compatible
+  OATH security key against the back of the phone, Android lets the app read
+  the one-time codes calculated by that key over NFC. Those codes are shown on
+  screen in memory only — they are never saved to your vault or sent anywhere,
+  and NFC stops as soon as you leave that screen. Phones without NFC can still
+  install and use the app.
 - **What you copy and what is on screen.** A code you copy is marked as
   sensitive, so the clipboard's preview hides it, and the app's screens are
   kept out of screenshots, screen recordings and the recent-apps view.
@@ -120,7 +128,15 @@ own privacy policy at account.keyrook.com/privacy/.
   and the little we need to keep your devices in step: a random identifier for
   each entry, a revision number, when it last changed, whether it was deleted,
   and which of your devices changed it. We cannot read the issuer, account name,
-  secret, note or picture.
+  secret, backup codes, note or picture.
+- **Shared vaults in a Keyrook Family** (from version 0.5.2 and Android 0.2.0).
+  If your Keyrook account belongs to a family on account.keyrook.com that has a
+  shared Keyrook Authenticator vault, each shared account is encrypted on your
+  device under that shared vault's key before it is uploaded, so only confirmed
+  members of the family given access to that vault can open it. We store the
+  ciphertext, the vault's encrypted membership and key boxes, and around each
+  shared entry a random identifier, a revision number, when it last changed and
+  whether it was deleted. We cannot read the shared accounts or their codes.
 - **What Keyrook's other apps keep in the same account, if you use them.** A
   Keyrook account also works in Keyrook's other apps; Passhold, the password
   manager, is the first. If you sign in to one with it, what that app syncs is
@@ -304,6 +320,10 @@ which companies they are, write to us.
   account.
 - **A device you removed** (from 26 October 2026): 180 days, or until you
   delete the account or it starts over.
+- **Shared family vaults**: until an entry is deleted, or the shared vault or
+  family is deleted on account.keyrook.com. When a member leaves or is removed,
+  the remaining organisers rotate the vault's keys automatically on their next
+  sync.
 - **The link to Passhold**: until you turn it off on account.keyrook.com,
   which deletes its key and every code in it at once, or delete the account,
   or it starts over. When a plan ends, nothing in it is deleted: Passhold

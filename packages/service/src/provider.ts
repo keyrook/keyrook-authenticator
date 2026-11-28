@@ -48,6 +48,10 @@ import {
   verifyPassword,
   wrapDataKeyForPairing,
   DecryptionError,
+  isWellFormedRecoveryKey,
+  openProductKey,
+  openRootWithRecoveryKey,
+  type AccountKeyState,
   type LoginResponse,
   type OwnerProof,
   type PairingSummary,
@@ -66,8 +70,10 @@ import type {
   ProviderPending as ProviderPendingView,
   SecondStepAnswer,
 } from '@authx/ui/lib/protocol.js';
+import { keyStateOf, markReplacementDue, NoKeyToOpen, OpeningOnly } from './keys.js';
 import { finishSignInStep } from './second-step.js';
-import { accountDataAllowed, adapter, deviceName, markEverythingPending, serverFetch, storeSession } from './sync.js';
+import { accountDataAllowed, adapter, deviceName, markEverythingPending, PRODUCT, serverFetch, storeSession } from './sync.js';
+import { sessionStart, tokenStore } from './tokens.js';
 
 const PENDING_KEY = 'authx.providerPending';
 const APPROVING_KEY = 'authx.approving';
@@ -87,9 +93,12 @@ export type ProviderPending =
   | { kind: 'signup'; provider: SignInProvider; email: string; signupToken: string }
   | {
       kind: 'join';
-      provider: SignInProvider;
+      /** Unknown when a passkey signed in and the session named no provider: nothing to say, and nothing to ask, of one. */
+      provider?: SignInProvider | undefined;
       email: string;
       pairing?: { id: string; keys: StoredKeys };
+      /** A passkey signed in, and opened nothing here (passkey.ts): said on the page, so it reads why. */
+      byPasskey?: boolean;
     }
   /** No session yet: the account asks for a second step, which `ticket` finishes within five minutes. */
   | { kind: 'secondStep'; provider: SignInProvider; ticket: string; passkeys: boolean };
@@ -104,6 +113,7 @@ export async function pendingView(): Promise<ProviderPendingView | null> {
     email: pending.kind === 'secondStep' ? '' : pending.email,
     asked: pending.kind === 'join' && Boolean(pending.pairing),
     ...(pending.kind === 'secondStep' ? { passkeys: pending.passkeys } : {}),
+    ...(pending.kind === 'join' && pending.byPasskey ? { byPasskey: true } : {}),
   };
 }
 
@@ -303,7 +313,7 @@ async function opensAccountKit(dataKey: CryptoKey): Promise<boolean> {
   }
 }
 
-function signedInData(data: VaultData, email: string, provider: SignInProvider): VaultData {
+function signedInData(data: VaultData, email: string, provider: SignInProvider | undefined): VaultData {
   return updateAccount(markEverythingPending(data, email), { method: 'provider', provider });
 }
 
@@ -384,6 +394,23 @@ async function withProviderSession(
     await logout(platform().syncApiUrl, session.refreshToken, serverFetch()).catch(() => undefined);
     return { kind: 'password', provider, email };
   }
+  return joinWithSession(unlocked, provider, session);
+}
+
+/**
+ * Where a session on an account with no password leaves this device, once
+ * nothing it came with opened the key: signed in, if this vault has had the
+ * key all along, or waiting for another device or the recovery key. Google or
+ * GitHub end here, and so does a passkey that opened nothing (passkey.ts):
+ * either way the session is kept, and the key comes as on any new device.
+ */
+export async function joinWithSession(
+  unlocked: UnlockedVault,
+  provider: SignInProvider | undefined,
+  session: Pick<LoginResponse, 'accessToken' | 'refreshToken' | 'account'>,
+  { byPasskey = false }: { byPasskey?: boolean } = {},
+): Promise<Extract<ProviderStart, { kind: 'signedIn' | 'join' }>> {
+  const email = session.account.email;
   await storeSession(session);
   // Signed in here before, then out: this vault already has the key.
   if (await opensAccountKit(unlocked.dataKey)) {
@@ -391,7 +418,7 @@ async function withProviderSession(
     const data = signedInData(unlocked.data, email, provider);
     return { kind: 'signedIn', file: await sealVault(unlocked.file, unlocked.dataKey, data), data };
   }
-  await setPending({ kind: 'join', provider, email });
+  await setPending({ kind: 'join', provider, email, ...(byPasskey ? { byPasskey } : {}) });
   return { kind: 'join', email };
 }
 
@@ -451,18 +478,22 @@ export async function cancelProviderSignIn(): Promise<boolean> {
 }
 
 /**
- * Adopts the account's key once it is proved to be the account's. The device
- * keeps opening as it did: with its device key, or with its own master
- * password, which for a provider account is local alone — there is no account
- * password for it to equal.
+ * Adopts the account's key once it is proved to be the account's: by the
+ * account's sealed kit, for a key handed over by another device or this app's
+ * own recovery kit; or, with `opened`, by the account's root, which the
+ * recovery key opened here and which opened the key. The device keeps opening
+ * as it did: with its device key, or with its own master password, which for
+ * a provider account is local alone — there is no account password for it to
+ * equal.
  */
 async function adopt(
   unlocked: UnlockedVault,
   pending: Extract<ProviderPending, { kind: 'join' }>,
   dataKey: CryptoKey,
   password: string | undefined,
+  opened?: { keys: AccountKeyState; mustReplace: boolean },
 ) {
-  if (!(await opensAccountKit(dataKey))) {
+  if (!opened && !(await opensAccountKit(dataKey))) {
     fail('error.pairingWrongKey');
   }
   let keyring;
@@ -474,8 +505,10 @@ async function adopt(
   } else {
     keyring = deviceKeyring(await platform().deviceKey.getOrCreate());
   }
-  const data = signedInData(unlocked.data, pending.email, pending.provider);
+  const signed = signedInData(unlocked.data, pending.email, pending.provider);
+  const data = opened ? updateAccount(signed, { keys: opened.keys }) : signed;
   const file = await adoptDataKey(unlocked.file, keyring, dataKey, data);
+  if (opened) await markReplacementDue(opened.mustReplace);
   await setPending(null);
   return { file, dataKey, data };
 }
@@ -543,10 +576,62 @@ export async function pollPairing(unlocked: UnlockedVault, password?: string): P
   return { state: 'joined', ...(await adopt(unlocked, pending, dataKey, password)) };
 }
 
+/**
+ * This app's key, opened with the account's own recovery key on an account
+ * with a root — the sheet the account page or another Keyrook app printed:
+ * it opens the root here, from the wrap the server keeps, and the root this
+ * app's key. Never sent; the server cannot make a wrap that opens under it.
+ * Null when the account has no root, the key does not open its wrap, or the
+ * account holds no key of this app's to open — it may still be this app's
+ * own kit, from before keys per product, which then has its turn.
+ */
+async function openedByAccountRecoveryKey(
+  unlocked: UnlockedVault,
+  recoveryKey: string,
+): Promise<{ dataKey: CryptoKey; keys: AccountKeyState; mustReplace: boolean } | null> {
+  if (!isWellFormedRecoveryKey(recoveryKey)) return null;
+  const api = new OpeningOnly({ baseUrl: platform().syncApiUrl, tokens: tokenStore, fetcher: serverFetch() });
+  const held = await api.accountKeys();
+  // The account this session is for, and no other the server names.
+  const signedInAs = (await sessionStart.get())?.accountId;
+  if (!held.root?.recoveryWrap || (signedInAs !== undefined && held.accountId !== signedInAs)) return null;
+  let root;
+  try {
+    root = await openRootWithRecoveryKey(held.root.recoveryWrap, recoveryKey, held.accountId);
+  } catch (error) {
+    if (error instanceof DecryptionError) return null;
+    throw error;
+  }
+  const pinned = unlocked.data.account.keys?.accountId === held.accountId ? unlocked.data.account.keys : undefined;
+  let opened;
+  try {
+    opened = await openProductKey(api, {
+      accountId: held.accountId,
+      product: PRODUCT,
+      unlockWith: { root },
+      recoveryKeyTyped: true,
+      ...(pinned ? { pinned: { root: pinned.root } } : {}),
+    });
+  } catch (error) {
+    if (error instanceof NoKeyToOpen) return null;
+    throw error;
+  }
+  // Another product replaced the root, and this app's key has not followed:
+  // only a device that holds it can seal it to the new one.
+  if (opened.status === 'awaiting-confirmation') fail('error.keys.awaitingConfirmation');
+  if (opened.status !== 'open') return null;
+  return { dataKey: opened.productKey.key, keys: keyStateOf(opened.productKey), mustReplace: opened.mustReplace };
+}
+
 /** Joining with the recovery key instead, when no other browser is left. */
 export async function joinWithRecoveryKey(unlocked: UnlockedVault, recoveryKey: string, password?: string) {
   const pending = await pendingProvider();
   if (pending?.kind !== 'join') fail('error.signInFirst');
+  const byRoot = await openedByAccountRecoveryKey(unlocked, recoveryKey);
+  if (byRoot) {
+    if (pending.pairing) await adapter().denyPairing(pending.pairing.id).catch(() => {});
+    return adopt(unlocked, pending, byRoot.dataKey, password, byRoot);
+  }
   let dataKey: CryptoKey;
   try {
     const { wrap } = await adapter().recoveryWrap({ recoveryAuthHash: await deriveRecoveryAuthHash(recoveryKey) });

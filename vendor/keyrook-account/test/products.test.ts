@@ -25,6 +25,6 @@ describe('the products', () => {
 
   it('start a new family on a product that shares', () => {
     expect(familyProducts[0]).toBe(PASSHOLD);
-    expect(familyProducts).not.toContain(AUTHENTICATOR);
+    expect(familyProducts).toContain(AUTHENTICATOR);
   });
 });

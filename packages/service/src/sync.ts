@@ -26,6 +26,7 @@ import {
   deriveRecoveryAuthHash,
   AUTHENTICATOR,
   HttpSyncAdapter,
+  namedApp,
   namedClient,
   logout,
   newAccountKdfParams,
@@ -66,6 +67,7 @@ import {
   makeDeviceRemovalProof,
 } from '@authx/core';
 import { markReplacementDue, openAccountKey, previousKeys, productKeyOf, settleKeys } from './keys.js';
+import { syncAllFamilies } from './family.js';
 import { platform, syncEnabled } from './platform.js';
 import { sessionStart, tokenStore } from './tokens.js';
 import type { RemovedNotice, SecondStepAnswer, SecondStepAsked, SyncSummary } from '@authx/ui/lib/protocol.js';
@@ -81,8 +83,9 @@ export const PRODUCT = AUTHENTICATOR;
  * in its place.
  */
 export function serverFetch(): Fetcher {
-  const { fetch: own, clientName = PRODUCT, clientVersion, accountDataAllowed } = platform();
-  const named = namedClient(own ?? ((input, init) => fetch(input, init)), `${clientName}/${clientVersion}`);
+  const { fetch: own, clientName = PRODUCT, clientVersion, accountDataAllowed, nativeApp } = platform();
+  const client = namedClient(own ?? ((input, init) => fetch(input, init)), `${clientName}/${clientVersion}`);
+  const named = nativeApp ? namedApp(client, nativeApp) : client;
   if (!accountDataAllowed) return named;
   // Every request, not only the first: Firefox's consent can be taken back in
   // about:addons while the vault is signed in, and the next sync must then
@@ -598,6 +601,9 @@ export async function runSync(unlocked: UnlockedVault): Promise<{
       cycles.push(again);
     }
   }
+  const familySync = await syncAllFamilies(api, data, unlocked.dataKey, previous[0]);
+  if (familySync) data = familySync.data;
+
   const total = (count: (outcome: typeof first) => number) => cycles.reduce((sum, outcome) => sum + count(outcome), 0);
   // The newest kit either cycle met: the second already counts the first's as seen.
   const recovery = [...cycles].reverse().find((outcome) => outcome.recovery)?.recovery;
@@ -605,12 +611,12 @@ export async function runSync(unlocked: UnlockedVault): Promise<{
   return {
     data: settleKeys(data),
     summary: {
-      pulled: total((outcome) => outcome.pulled),
-      pushed: total((outcome) => outcome.pushed),
-      conflicts: total((outcome) => outcome.conflicts),
+      pulled: total((outcome) => outcome.pulled) + (familySync?.pulled ?? 0),
+      pushed: total((outcome) => outcome.pushed) + (familySync?.pushed ?? 0),
+      conflicts: total((outcome) => outcome.conflicts) + (familySync?.conflicts ?? 0),
       rejectedForLimit: total((outcome) => outcome.rejectedForLimit),
-      rejectedRecords: total((outcome) => outcome.rejectedRecords),
-      deleted: total((outcome) => outcome.deleted),
+      rejectedRecords: total((outcome) => outcome.rejectedRecords) + (familySync?.rejectedRecords ?? 0),
+      deleted: total((outcome) => outcome.deleted) + (familySync?.deleted ?? 0),
       at: Date.now(),
     },
     ...(recovery ? { recovery } : {}),
@@ -714,8 +720,10 @@ export async function endSession(): Promise<void> {
 }
 
 function forgetAccount(data: VaultData): VaultData {
+  const { families: _drop, ...rest } = data;
+  void _drop;
   return updateAccount(
-    { ...data, sync: { ...data.sync, serverRev: 0, lastSyncAt: null, recoveryAt: 0, epoch: undefined } },
+    { ...rest, sync: { ...data.sync, serverRev: 0, lastSyncAt: null, recoveryAt: 0, epoch: undefined } },
     { email: null, plan: 'local', method: undefined, provider: undefined },
   );
 }

@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { formatCode, generateTotp } from '@authx/core';
 
 /**
  * The website's code page — keyrook.com/authenticator/code/ — in a real
@@ -122,11 +121,12 @@ const injected = (page: Page) =>
     return (window as unknown as { __injected?: boolean }).__injected ?? false;
   });
 
-test('the intro page runs its own script and no other', async ({ page }) => {
+test('the intro page runs no script, and its own stylesheet applies', async ({ page }) => {
   await serve(page, 'index.html', 'https://keyrook.test/authenticator/');
-  // Its sample codes are live, so its script ran under the policy's hash.
-  const expected = formatCode(await generateTotp('JBSWY3DPEHPK3PXP', {}, 59_000));
-  await expect(page.locator('[data-secret="JBSWY3DPEHPK3PXP"] .code')).toHaveText(expected);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('one click away');
+  // Allowed by its hash: a stylesheet the policy refused would leave the
+  // store links a bulleted list, one under another.
+  expect(await page.locator('.platforms').first().evaluate((list) => getComputedStyle(list).listStyleType)).toBe('none');
   expect(await injected(page)).toBe(false);
 });
 

@@ -298,13 +298,17 @@ const POLL_MS = 2000;
 export function JoinAccount({
   provider,
   email,
+  byPasskey = false,
   protectionMode,
   asked: askedBefore,
   onJoined,
   onCancel,
 }: {
-  provider: SignInProvider;
+  /** How it signed in, for "the wrong account?"; unknown after a passkey whose session named none. */
+  provider: SignInProvider | undefined;
   email: string;
+  /** A passkey signed in and opened nothing here: said first, so the page reads why it is asked. */
+  byPasskey?: boolean;
   protectionMode: 'device' | 'passphrase';
   /** Already asked, before this page was opened. */
   asked: boolean;
@@ -386,8 +390,6 @@ export function JoinAccount({
     );
   }
 
-  const name = providerLabel(provider);
-
   return (
     <FormShell
       onBack={() => void cancel()}
@@ -401,6 +403,7 @@ export function JoinAccount({
         if (!asked && password) void ask();
       }}
     >
+      {byPasskey && <Callout tone="info">{t('passkey.joinWhy')}</Callout>}
       {!asked && locks ? (
         <>
           <PasswordField
@@ -455,7 +458,7 @@ export function JoinAccount({
         {t('join.noOther')} <TextLink onClick={() => setUseKey(true)}>{t('join.useKey')}</TextLink>
       </Footnote>
       <Footnote>
-        {t('join.wrongAccount', { provider: name })}{' '}
+        {provider && !byPasskey ? t('join.wrongAccount', { provider: providerLabel(provider) }) : t('provider.notRight')}{' '}
         <TextLink onClick={() => void cancel()}>{t('common.cancel')}</TextLink>
       </Footnote>
     </FormShell>

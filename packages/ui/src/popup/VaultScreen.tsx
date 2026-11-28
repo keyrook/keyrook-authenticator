@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  allLiveFamilyItems,
+  editableFamilyVaults,
+  familyVaultsOf,
+  hasFamilyActivity,
   isValidBase32,
   itemForShortcutFill,
   liveGroups,
@@ -14,10 +18,12 @@ import {
 } from '@authx/core';
 import { send, type FieldDetection, type Mutate, type TabContext } from '../lib/protocol.js';
 import { useCodes, useCopy, useNow } from '../components/hooks.js';
-import { LockIcon, Logo, PlusIcon, SearchIcon, SettingsIcon, ShieldIcon } from '../components/icons.js';
+import { KeyIcon, LockIcon, Logo, PlusIcon, SearchIcon, SettingsIcon, ShieldIcon } from '../components/icons.js';
 import { Button, Callout, cx } from '../components/primitives.js';
+import { FamilyNotices, VaultSwitcher, type ActiveVault } from '../components/FamilyNotices.js';
 import { AccountRow } from './AccountRow.js';
 import { AddSheet } from './AddSheet.js';
+import { HardwareKeySheet } from './HardwareKeySheet.js';
 import { RatePrompt } from './RatePrompt.js';
 import { RemovedFromAccount } from '../components/RemovedFromAccount.js';
 import { StartOverWaiting } from '../components/StartOverWaiting.js';
@@ -60,7 +66,15 @@ export function VaultScreen({
     if (startWithSignIn && !host().overPage) void host().openSettings(ACCOUNT_FRAGMENT);
   }, []);
   const [sharing, setSharing] = useState<VaultItem | null>(null);
-  const [editing, setEditing] = useState<VaultItem | null>(null);
+  const [editing, setEditing] = useState<{ item: VaultItem; place: ActiveVault } | null>(null);
+  const [activeVault, setActiveVault] = useState<ActiveVault>(null);
+  const [hardwareOpen, setHardwareOpen] = useState(false);
+  const [nfcSupported, setNfcSupported] = useState(false);
+  useEffect(() => {
+    const reader = host().hardwareOath;
+    if (!reader) return;
+    void reader.isAvailable().then((info) => setNfcSupported(info.supported)).catch(() => undefined);
+  }, []);
   const [tab, setTab] = useState<TabContext | null>(null);
   const [fields, setFields] = useState<FieldDetection | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -69,8 +83,41 @@ export function VaultScreen({
   const now = useNow();
   const { copiedId, copy } = useCopy();
 
-  const all = useMemo(() => sortItems(liveItems(data), data.settings.sortBy), [data]);
-  const codes = useCodes(all, now);
+  const familyVaults = useMemo(() => familyVaultsOf(data), [data]);
+  const editableShared = useMemo(() => editableFamilyVaults(data), [data]);
+  const selectedShared = useMemo(
+    () =>
+      activeVault
+        ? familyVaults.find((entry) => entry.orgId === activeVault.orgId && entry.vault.id === activeVault.vaultId) ?? null
+        : null,
+    [activeVault, familyVaults],
+  );
+  useEffect(() => {
+    if (activeVault && !selectedShared) setActiveVault(null);
+  }, [activeVault, selectedShared]);
+
+  const personalLive = useMemo(() => sortItems(liveItems(data), data.settings.sortBy), [data]);
+  const sharedLiveEntries = useMemo(() => allLiveFamilyItems(data), [data]);
+  const all = useMemo(
+    () =>
+      selectedShared
+        ? sortItems(
+            selectedShared.vault.items.filter((item) => item.deletedAt === null),
+            data.settings.sortBy,
+          )
+        : personalLive,
+    [selectedShared, personalLive, data.settings.sortBy],
+  );
+  // Generate codes for both the active view and any host-matched shared entries.
+  const codePool = useMemo(() => {
+    if (selectedShared || sharedLiveEntries.length === 0) return all;
+    const seen = new Set(all.map((item) => item.id));
+    const extras = sharedLiveEntries.map((entry) => entry.item).filter((item) => !seen.has(item.id));
+    return extras.length > 0 ? [...all, ...extras] : all;
+  }, [all, selectedShared, sharedLiveEntries]);
+  const codes = useCodes(codePool, now);
+  const canAddHere = selectedShared ? selectedShared.vault.canEdit : true;
+  const familyActive = hasFamilyActivity(data);
 
   // An app's codes screen sits over no page: no site to sort by or fill into.
   useEffect(() => {
@@ -106,10 +153,28 @@ export function VaultScreen({
       .catch(() => setFields(null));
   }, [data.settings.autofillEnabled, tab?.hostname]);
 
-  const suggested = useMemo(
-    () => (tab?.hostname ? all.filter((item) => itemMatchesHost(item, tab.hostname!)) : []),
-    [all, tab?.hostname],
-  );
+  const suggestedEntries = useMemo(() => {
+    const hostname = tab?.hostname;
+    if (!hostname) return [];
+    const local = all
+      .filter((item) => itemMatchesHost(item, hostname))
+      .map((item) => ({
+        item,
+        place: selectedShared ? { orgId: selectedShared.orgId, vaultId: selectedShared.vault.id } : null,
+        canEdit: selectedShared ? selectedShared.vault.canEdit : true,
+        badge: undefined as string | undefined,
+      }));
+    if (selectedShared) return local;
+    const shared = sharedLiveEntries
+      .filter((entry) => itemMatchesHost(entry.item, hostname))
+      .map((entry) => ({
+        item: entry.item,
+        place: { orgId: entry.orgId, vaultId: entry.vaultId } as ActiveVault,
+        canEdit: entry.canEdit,
+        badge: entry.vaultName,
+      }));
+    return [...local, ...shared];
+  }, [all, selectedShared, sharedLiveEntries, tab?.hostname]);
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -119,19 +184,18 @@ export function VaultScreen({
     );
   }, [all, query]);
 
-  const suggestedIds = new Set(suggested.map((item) => item.id));
+  const suggestedIds = new Set(suggestedEntries.filter((entry) => entry.badge === undefined).map((entry) => entry.item.id));
   const rest = query ? filtered : filtered.filter((item) => !suggestedIds.has(item.id));
-  // Searching flattens the groups: when someone is hunting for one account,
-  // headings are in the way rather than helping.
+  // Searching or viewing a shared vault flattens groups (groups are personal).
   const sections = useMemo(
-    () => (query ? [{ id: null, name: '', color: null, items: rest }] : sectionItems(data, rest)),
-    [data, rest, query],
+    () => (query || selectedShared ? [{ id: null, name: '', color: null, items: rest }] : sectionItems(data, rest)),
+    [data, rest, query, selectedShared],
   );
   const canFill = Boolean(fields?.found) && data.settings.autofillEnabled;
   // Taught where it would have worked: this page, this account, one key.
   const shortcuts = useShortcuts();
   const fillKeys = shortcuts?.[FILL_COMMAND] ?? '';
-  const shortcutWouldFill = canFill && fillKeys !== '' && itemForShortcutFill(all, tab?.hostname ?? null) !== null;
+  const shortcutWouldFill = canFill && fillKeys !== '' && itemForShortcutFill(codePool, tab?.hostname ?? null) !== null;
   const sortedByName = data.settings.sortBy === 'name';
   // Shown where people look every day, not only in Settings: a vault signed in
   // to an account its owner does not recognise should be hard to miss.
@@ -159,7 +223,12 @@ export function VaultScreen({
     }
   }
 
-  function rowProps(item: VaultItem) {
+  function rowProps(
+    item: VaultItem,
+    place: ActiveVault = selectedShared ? { orgId: selectedShared.orgId, vaultId: selectedShared.vault.id } : null,
+    canEdit = selectedShared ? selectedShared.vault.canEdit : true,
+    badge?: string,
+  ) {
     return {
       item,
       code: codes[item.id],
@@ -167,18 +236,42 @@ export function VaultScreen({
       hideCodes: data.settings.hideCodes,
       copied: copiedId === item.id,
       canFill,
+      readOnly: !canEdit,
+      ...(badge ? { badge } : {}),
       onCopy: () => {
         const code = codes[item.id];
         // An account with no key shows dashes, which are not worth a clipboard.
         if (code && isValidBase32(item.secret)) void copy(item.id, code).then(countUse);
       },
       onFill: () => void fill(item),
-      onToggleFavorite: () =>
-        void mutate({ op: 'items/update', id: item.id, patch: { favorite: !item.favorite } }),
-      onAdvanceCounter: () => void mutate({ op: 'items/advanceCounter', id: item.id }),
+      onToggleFavorite: () => {
+        if (!canEdit) return;
+        void mutate(
+          place
+            ? { op: 'family/items/update', orgId: place.orgId, vaultId: place.vaultId, id: item.id, patch: { favorite: !item.favorite } }
+            : { op: 'items/update', id: item.id, patch: { favorite: !item.favorite } },
+        );
+      },
+      onAdvanceCounter: () => {
+        if (!canEdit) return;
+        void mutate(
+          place
+            ? { op: 'family/items/advanceCounter', orgId: place.orgId, vaultId: place.vaultId, id: item.id }
+            : { op: 'items/advanceCounter', id: item.id },
+        );
+      },
       onShare: () => setSharing(item),
-      onEdit: () => setEditing(item),
-      onDelete: () => void mutate({ op: 'items/delete', id: item.id }),
+      ...(canEdit
+        ? {
+            onEdit: () => setEditing({ item, place }),
+            onDelete: () =>
+              void mutate(
+                place
+                  ? { op: 'family/items/delete', orgId: place.orgId, vaultId: place.vaultId, id: item.id }
+                  : { op: 'items/delete', id: item.id },
+              ),
+          }
+        : {}),
     };
   }
 
@@ -223,15 +316,33 @@ export function VaultScreen({
         </div>
       )}
 
+      {familyActive && (
+        <div className="mb-2 px-1 empty:hidden app:px-4">
+          <FamilyNotices data={data} mutate={mutate} />
+        </div>
+      )}
+
+      {selectedShared && !selectedShared.vault.canEdit && (
+        <div className="mb-2 px-1 app:px-4">
+          <Callout tone="info">{t('family.viewOnlyHint')}</Callout>
+        </div>
+      )}
+
       {all.length === 0 ? (
-        <EmptyState onAdd={() => setAdding(true)} onSignIn={canSignIn ? signIn : undefined} />
+        selectedShared ? (
+          <p className="px-4 py-12 text-center text-[13px] text-neutral-400">
+            {t('family.empty')}
+          </p>
+        ) : (
+          <EmptyState onAdd={() => setAdding(true)} onSignIn={canSignIn ? signIn : undefined} />
+        )
       ) : filtered.length === 0 ? (
         <p className="px-3 py-10 text-center text-[13px] text-neutral-400">
           {t('vault.noMatch', { query })}
         </p>
       ) : (
         <>
-          {!query && suggested.length > 0 && (
+          {!query && suggestedEntries.length > 0 && (
             <section className="mb-1">
               <SectionLabel>
                 {t('vault.forHost', { host: tab?.hostname ?? '' })}
@@ -242,8 +353,11 @@ export function VaultScreen({
                 )}
               </SectionLabel>
               <ul>
-                {suggested.map((item) => (
-                  <AccountRow key={item.id} {...rowProps(item)} />
+                {suggestedEntries.map((entry) => (
+                  <AccountRow
+                    key={`${entry.place?.vaultId ?? 'personal'}:${entry.item.id}`}
+                    {...rowProps(entry.item, entry.place, entry.canEdit, entry.badge)}
+                  />
                 ))}
               </ul>
               {shortcutWouldFill && (
@@ -260,7 +374,7 @@ export function VaultScreen({
                   one either: emptying the text left the label's padding,
                   which printed as a blank band above the first account. */}
               {section.name &&
-                !(sections.length === 1 && suggested.length === 0 && section.id === null) && (
+                !(sections.length === 1 && suggestedEntries.length === 0 && section.id === null) && (
                   <SectionLabel>
                     {section.color && (
                       <span
@@ -288,12 +402,18 @@ export function VaultScreen({
     await refresh();
   }
 
-  const addSheet = adding && (
+  const addSheet = adding && canAddHere && (
     <AddSheet
       hostname={tab?.hostname ?? null}
-      onAdd={(items) => mutate({ op: 'items/add', items })}
+      onAdd={(items) =>
+        mutate(
+          selectedShared
+            ? { op: 'family/items/add', orgId: selectedShared.orgId, vaultId: selectedShared.vault.id, items }
+            : { op: 'items/add', items },
+        )
+      }
       onClose={() => setAdding(false)}
-      existing={data.items}
+      existing={selectedShared ? selectedShared.vault.items : data.items}
       {...(host().overPage
         ? {
             // Settings, opened at the scanner rather than on a list the user
@@ -330,6 +450,11 @@ export function VaultScreen({
               aria-label={t('vault.search')}
               className="h-13 min-w-0 flex-1 bg-transparent ps-2 text-neutral-900 placeholder:text-neutral-500 focus:outline-none dark:text-neutral-100 dark:placeholder:text-neutral-400"
             />
+            {nfcSupported && (
+              <BarButton label={t('nfc.title')} onClick={() => setHardwareOpen(true)}>
+                <KeyIcon />
+              </BarButton>
+            )}
             {protection === 'passphrase' && (
               <BarButton label={t('vault.lock')} onClick={() => void lock()}>
                 <LockIcon />
@@ -339,14 +464,22 @@ export function VaultScreen({
               <SettingsIcon />
             </BarButton>
           </div>
+          {familyVaults.length > 0 && (
+            <VaultSwitcher
+              vaults={familyVaults}
+              active={activeVault}
+              onSelect={setActiveVault}
+              className="mt-2"
+            />
+          )}
         </header>
 
         <div className="flex-1 overflow-y-auto pt-1 pb-28 scrollarea">{body}</div>
 
         {askRating && !query && all.length > 0 && joinRequests === 0 && <RatePrompt onClose={() => setAskRating(false)} />}
 
-        {/* An empty list has its own button to add the first account. */}
-        {all.length > 0 && (
+        {/* An empty personal list has its own button; a shared vault allows adding when editable. */}
+        {canAddHere && (all.length > 0 || selectedShared !== null) && (
           <button
             type="button"
             onClick={() => setAdding(true)}
@@ -368,15 +501,29 @@ export function VaultScreen({
         )}
 
         {sharing && <ShareSheet item={sharing} onClose={() => setSharing(null)} />}
+        {hardwareOpen && <HardwareKeySheet onClose={() => setHardwareOpen(false)} />}
         {addSheet}
         {editing && (
           <Modal size="form" onClose={() => setEditing(null)}>
             <ItemEditor
-              item={editing}
-              groups={liveGroups(data)}
-              link={passholdLinkOf(data)}
+              item={editing.item}
+              groups={editing.place ? [] : liveGroups(data)}
+              link={editing.place ? undefined : passholdLinkOf(data)}
+              sharedVaults={editing.place ? undefined : editableShared}
+              onMoveToFamily={
+                editing.place
+                  ? undefined
+                  : async (orgId, vaultId) => {
+                      await mutate({ op: 'family/items/moveToFamily', id: editing.item.id, orgId, vaultId });
+                      setEditing(null);
+                    }
+              }
               onSave={async (patch) => {
-                await mutate({ op: 'items/update', id: editing.id, patch });
+                await mutate(
+                  editing.place
+                    ? { op: 'family/items/update', orgId: editing.place.orgId, vaultId: editing.place.vaultId, id: editing.item.id, patch }
+                    : { op: 'items/update', id: editing.item.id, patch },
+                );
                 setEditing(null);
               }}
               onCancel={() => setEditing(null)}
@@ -402,9 +549,11 @@ export function VaultScreen({
             className="h-8 w-full rounded-lg border border-transparent bg-neutral-100 pe-2 ps-8 text-[13px] placeholder:text-neutral-400 focus:border-brand-400 focus:bg-white dark:bg-neutral-900 dark:focus:bg-neutral-900"
           />
         </div>
-        <IconButton label={t('vault.add')} onClick={() => setAdding(true)}>
-          <PlusIcon />
-        </IconButton>
+        {canAddHere && (
+          <IconButton label={t('vault.add')} onClick={() => setAdding(true)}>
+            <PlusIcon />
+          </IconButton>
+        )}
         <IconButton label={t('vault.settings')} onClick={() => void host().openSettings()}>
           <SettingsIcon />
         </IconButton>
@@ -418,6 +567,12 @@ export function VaultScreen({
           </IconButton>
         )}
       </header>
+
+      {familyVaults.length > 0 && (
+        <div className="border-b border-neutral-100 px-3 py-1.5 dark:border-neutral-900">
+          <VaultSwitcher vaults={familyVaults} active={activeVault} onSelect={setActiveVault} />
+        </div>
+      )}
 
       {(all.length > 1 || syncedAs || (canSignIn && all.length > 0)) && (
         <div className="flex items-center justify-between gap-2 border-b border-neutral-100 px-3.5 py-1.5 text-[11px] dark:border-neutral-900">

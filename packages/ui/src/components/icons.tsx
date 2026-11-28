@@ -56,6 +56,7 @@ export const SignOutIcon = icon('sign-out');
 export const ExternalIcon = icon('external');
 export const DevicesIcon = icon('devices');
 export const UserIcon = icon('user');
+export const UsersIcon = icon('users');
 /** The account's email address. */
 export const MailIcon = icon('mail');
 /** What happened to the account lately. */

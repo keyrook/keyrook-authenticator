@@ -42,7 +42,7 @@ const ACCOUNT_PAGE_URL = 'https://account.keyrook.com';
  * docs/settings.md), and `links` turns on the link that shows codes in
  * Passhold, which only the page can (docs/link.md): this app only links to them.
  */
-export type AccountPageView = 'devices' | 'signin' | 'recovery' | 'passkeys' | 'profile' | 'data' | 'activity' | 'links';
+export type AccountPageView = 'devices' | 'signin' | 'recovery' | 'passkeys' | 'profile' | 'data' | 'activity' | 'links' | 'family';
 
 export function accountPageUrl(view?: AccountPageView): string {
   const page = host().accountPageUrl ?? ACCOUNT_PAGE_URL;

@@ -17,7 +17,7 @@ import {
   type SyncAdapter,
 } from '@keyrook/account';
 import { utf8 } from '../util/bytes.js';
-import type { VaultData, VaultItem } from '../vault/model.js';
+import { normalizeRecoveryCodes, type VaultData, type VaultItem } from '../vault/model.js';
 
 /**
  * What travels inside the encrypted box.
@@ -103,7 +103,8 @@ export async function recordToItem(
           createdAt: record.updatedAt,
         };
 
-  return {
+  const recoveryCodes = normalizeRecoveryCodes(content.recoveryCodes);
+  const next: VaultItem = {
     ...content,
     id: record.id,
     updatedAt: record.updatedAt,
@@ -112,6 +113,9 @@ export async function recordToItem(
     // Straight from the server, so by definition it is in sync.
     syncedRev: record.rev,
   };
+  if (recoveryCodes) next.recoveryCodes = recoveryCodes;
+  else delete next.recoveryCodes;
+  return next;
 }
 
 export interface MergeReport {

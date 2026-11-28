@@ -27,13 +27,20 @@ export { AuthCard } from './auth-ui.js';
 
 type Step = 'intro' | 'create' | 'signIn' | 'recover' | 'providerNew' | 'join' | 'secondStep';
 
-/** A Google or GitHub sign-in that has got as far as the provider. */
+/**
+ * A Google or GitHub sign-in that has got as far as the provider — or a
+ * passkey that signed in to an account with no password and opened nothing
+ * here, joining as they do.
+ */
 interface ProviderFlow {
-  provider: SignInProvider;
+  /** Unknown only when a passkey signed in and its session named none. */
+  provider: SignInProvider | undefined;
   email: string;
   asked: boolean;
   /** At the second step: the account has passkeys, and one may answer it. */
   passkeys?: boolean;
+  /** Joining because a passkey opened nothing here: said on the page. */
+  byPasskey?: boolean;
 }
 
 /**
@@ -118,6 +125,9 @@ export function SyncAuth({
   const [passkeyNotice, setPasskeyNotice] = useState<string | null>(
     providerToPassword ? toPasswordNotice(providerToPassword, t) : null,
   );
+  // That notice is a passkey's: the same button again above the form would
+  // only push the password down, out of a small screen's reach.
+  const [passkeyTried, setPasskeyTried] = useState(false);
 
   useEffect(() => {
     void send({ type: 'provider/offered' })
@@ -129,7 +139,13 @@ export function SyncAuth({
     void send({ type: 'provider/pending' })
       .then((pending) => {
         if (!pending) return;
-        setFlow({ provider: pending.provider, email: pending.email, asked: pending.asked, passkeys: pending.passkeys === true });
+        setFlow({
+          provider: pending.provider,
+          email: pending.email,
+          asked: pending.asked,
+          passkeys: pending.passkeys === true,
+          byPasskey: pending.byPasskey === true,
+        });
         setStep(pending.kind === 'signup' ? 'providerNew' : pending.kind === 'secondStep' ? 'secondStep' : 'join');
       })
       .catch(() => undefined)
@@ -137,13 +153,17 @@ export function SyncAuth({
   }, []);
 
   const go = (next: Step) => {
-    if (next !== 'signIn') setPasskeyNotice(null);
+    if (next !== 'signIn') {
+      setPasskeyNotice(null);
+      setPasskeyTried(false);
+    }
     setStep(next);
   };
 
   const fallBack = ({ email: address, message }: PasskeyFallback) => {
     if (address) setEmail(address);
     setPasskeyNotice(message);
+    setPasskeyTried(true);
     go('signIn');
   };
 
@@ -153,6 +173,10 @@ export function SyncAuth({
     <PasskeyButton
       onSignedIn={(result) => onSignedIn(result, 'signIn')}
       onFallback={fallBack}
+      onJoin={({ email: address, provider }) => {
+        setFlow({ provider, email: address, asked: false, byPasskey: true });
+        go('join');
+      }}
       autoStart={autoPasskey && offer !== null && resumed}
       onAutoStarted={() => setAutoPasskey(false)}
     />
@@ -201,7 +225,7 @@ export function SyncAuth({
             onSignIn={() => go('signIn')}
           />
         )}
-        {step === 'providerNew' && flow && (
+        {step === 'providerNew' && flow?.provider && (
           <ProviderNewAccount
             provider={flow.provider}
             email={flow.email}
@@ -212,10 +236,10 @@ export function SyncAuth({
             }}
           />
         )}
-        {step === 'secondStep' && flow && (
+        {step === 'secondStep' && flow?.provider && (
           <SecondStepForm
             passkeys={flow.passkeys === true}
-            onAnswer={async (answer) => started(flow.provider, await send({ type: 'provider/secondStep', answer }))}
+            onAnswer={async (answer) => started(flow.provider!, await send({ type: 'provider/secondStep', answer }))}
             onBack={() => {
               void send({ type: 'provider/cancel' }).catch(() => undefined);
               restart();
@@ -226,6 +250,7 @@ export function SyncAuth({
           <JoinAccount
             provider={flow.provider}
             email={flow.email}
+            byPasskey={flow.byPasskey === true}
             protectionMode={protectionMode}
             asked={flow.asked}
             onJoined={(result) => onSignedIn(result, 'signIn')}
@@ -252,7 +277,7 @@ export function SyncAuth({
             email={email}
             onEmail={setEmail}
             signedOutElsewhere={signedOutElsewhere}
-            passkey={passkey}
+            passkey={passkeyTried ? null : passkey}
             notice={passkeyNotice}
             onBack={() => go('intro')}
             onCreate={() => go('create')}

@@ -74,6 +74,15 @@ export interface Platform {
    */
   readonly clientVersion: string;
   /**
+   * A phone app's id (`com.keyrook.authenticator`), named in every request it
+   * makes from native code (`x-keyrook-app`). Such a request has no origin, so
+   * this is how the server knows which app's Google Play certificate a passkey
+   * answered for (keyrook-account's docs/phone-apps.md, section 3). Never set
+   * by an extension: the server refuses a passkey to a request that carries
+   * both an origin and an app.
+   */
+  readonly nativeApp?: string;
+  /**
    * How a request reaches the server; the global `fetch` where absent. A phone
    * app's page has the same origin as every other app's, which no server can
    * tell apart or allow, so it asks from native code, with no origin at all.

@@ -418,14 +418,34 @@ refuses an answer that carries more. Narrower than the password on purpose: only
 a vault that opens with the device key (one with a master password makes it the
 account's password, which a touch cannot), and only into this app's key already
 on the account (without one, only the password knows which key it must be). A
-passkey that signs in but cannot unlock — no PRF, or not let unlock again since
-the root was replaced — ends the session it began, and the page sends the person
-to the password, or to Google or GitHub. Passkeys are added, renamed and removed
+passkey always signs in; one that cannot unlock — no PRF, a wrap that does not
+open under its answer, or not let unlock again since the root was replaced —
+goes on as the account opens on any new device. On an account with a password
+the session ends and the page sends the person to the password, address filled
+in; on one without, the session is kept and the browser joins as after Google
+or GitHub: a code from a device already signed in, or the recovery key, which
+on an account with a root opens the root here and the root this app's key.
+Nothing on the device changes until a key has opened. Passkeys are added, renamed and removed
 on the account page alone, and a start over removes every one. On an account
 without a password a change is confirmed by signing in again with Google or
 GitHub, and a passkey does not say which: the session does (`account.providers`,
 since keyrook-account f51607c), and the one this vault last signed in with stays
 first while it is still among them. A server from before names none.
+
+The phone app asks the same passkeys through Android's Credential Manager
+(`apps/mobile/src/lib/accountPasskeys.ts`, `AccountPasskeyPlugin.java`;
+keyrook-account's docs/phone-apps.md, section 3). Android offers them to the
+app because the account site's `assetlinks.json` names it and Google Play's
+signing certificate, and the provider signs the answer for that certificate's
+`android:apk-key-hash:` origin, which the server alone checks: so it works only
+in a build Play installed. The app's native requests name it in `x-keyrook-app`
+(`Platform.nativeApp`). Request and answer cross as WebAuthn JSON, the request
+written as Chrome on Android writes it for a page: the PRF input as it is, for
+the provider to hash with "WebAuthn PRF" as every client does — hashed in the
+app first, it would be hashed twice and open nothing. Android leaves PRF to
+each provider, so the phone takes it as something a passkey may not answer
+(`apps/mobile/test/account-passkeys.test.ts` pins the vector,
+`integration/android-passkey.test.ts` the rest).
 
 ### Two-step sign-in
 
