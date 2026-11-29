@@ -41,6 +41,8 @@ interface ProviderFlow {
   passkeys?: boolean;
   /** Joining because a passkey opened nothing here: said on the page. */
   byPasskey?: boolean;
+  /** Other live Authenticator sessions; 0 skips blind pairing wait. */
+  otherDevices?: number;
 }
 
 /**
@@ -145,6 +147,7 @@ export function SyncAuth({
           asked: pending.asked,
           passkeys: pending.passkeys === true,
           byPasskey: pending.byPasskey === true,
+          ...(pending.otherDevices !== undefined ? { otherDevices: pending.otherDevices } : {}),
         });
         setStep(pending.kind === 'signup' ? 'providerNew' : pending.kind === 'secondStep' ? 'secondStep' : 'join');
       })
@@ -173,8 +176,8 @@ export function SyncAuth({
     <PasskeyButton
       onSignedIn={(result) => onSignedIn(result, 'signIn')}
       onFallback={fallBack}
-      onJoin={({ email: address, provider }) => {
-        setFlow({ provider, email: address, asked: false, byPasskey: true });
+      onJoin={({ email: address, provider, otherDevices }) => {
+        setFlow({ provider, email: address, asked: false, byPasskey: true, ...(otherDevices !== undefined ? { otherDevices } : {}) });
         go('join');
       }}
       autoStart={autoPasskey && offer !== null && resumed}
@@ -200,7 +203,12 @@ export function SyncAuth({
       setPasskeyNotice(toPasswordNotice(result, t));
       return;
     }
-    setFlow({ provider, email: result.email, asked: false });
+    setFlow({
+      provider,
+      email: result.email,
+      asked: false,
+      ...(result.kind === 'join' && result.otherDevices !== undefined ? { otherDevices: result.otherDevices } : {}),
+    });
     go(result.kind === 'new' ? 'providerNew' : 'join');
   }
 
@@ -229,6 +237,7 @@ export function SyncAuth({
           <ProviderNewAccount
             provider={flow.provider}
             email={flow.email}
+            protectionMode={protectionMode}
             onCreated={(recoveryKey) => onSignedUp(recoveryKey)}
             onCancel={() => {
               void send({ type: 'provider/cancel' }).catch(() => undefined);
@@ -251,6 +260,7 @@ export function SyncAuth({
             provider={flow.provider}
             email={flow.email}
             byPasskey={flow.byPasskey === true}
+            otherDevices={flow.otherDevices}
             protectionMode={protectionMode}
             asked={flow.asked}
             onJoined={(result) => onSignedIn(result, 'signIn')}
@@ -775,61 +785,94 @@ function RecoverForm({
   const [recoveryKey, setRecoveryKey] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
+  const [needCode, setNeedCode] = useState(false);
+  const [code, setCode] = useState('');
   const { busy, error, run } = useSubmit();
 
   const tooWeak = password.length > 0 && accountPasswordProblem(password) !== null;
+  const codeReady = !needCode || /^\d{6}$/.test(code.replace(/\s/g, ''));
   const ready =
     email.includes('@') &&
     isWellFormedRecoveryKey(recoveryKey) &&
     password.length >= 8 &&
     !tooWeak &&
-    password === confirm;
+    password === confirm &&
+    codeReady;
 
   return (
     <FormShell
-      onBack={onBack}
+      onBack={needCode ? () => { setNeedCode(false); setCode(''); } : onBack}
       title={t('recoverAccount.title')}
       subtitle={t('recoverAccount.subtitle')}
       onSubmit={() =>
         void run(async () => {
           if (!ready) return;
           await askToSend();
-          onSignedIn(await send({ type: 'account/recover', email, recoveryKey, password }));
+          const result = await send({
+            type: 'account/recover',
+            email,
+            recoveryKey,
+            password,
+            ...(needCode ? { code: code.replace(/\s/g, '') } : {}),
+          });
+          if ('needCode' in result) {
+            setNeedCode(true);
+            return;
+          }
+          onSignedIn(result);
         })
       }
     >
       <div className="flex flex-col gap-4">
-        <EmailField email={email} onEmail={onEmail} autoFocus={!email} />
-        <Field
-          label={t('recover.keyLabel')}
-          autoComplete="off"
-          spellCheck={false}
-          autoFocus={Boolean(email)}
-          placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
-          value={recoveryKey}
-          onChange={(event) => setRecoveryKey(event.target.value)}
-          className="font-mono text-[13px] uppercase"
-          hint={
-            recoveryKey && !isWellFormedRecoveryKey(recoveryKey)
-              ? t('recoverAccount.keyHint')
-              : undefined
-          }
-        />
-        <PasswordField
-          label={t('protect.newPassword')}
-          value={password}
-          onChange={setPassword}
-          autoComplete="new-password"
-          meter
-          hint={tooWeak ? t('protect.hint12') : undefined}
-        />
-        <PasswordField
-          label={t('protect.confirmNew')}
-          value={confirm}
-          onChange={setConfirm}
-          autoComplete="new-password"
-          error={confirm && confirm !== password ? t('common.passwordsDiffer') : null}
-        />
+        {needCode ? (
+          <>
+            <Callout tone="info">{t('create.codeSent', { email })}</Callout>
+            <Field
+              label={t('create.code')}
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              autoFocus
+              maxLength={7}
+              value={code}
+              onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
+              className="font-mono text-[15px] tracking-wide"
+            />
+          </>
+        ) : (
+          <>
+            <EmailField email={email} onEmail={onEmail} autoFocus={!email} />
+            <Field
+              label={t('recover.keyLabel')}
+              autoComplete="off"
+              spellCheck={false}
+              autoFocus={Boolean(email)}
+              placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
+              value={recoveryKey}
+              onChange={(event) => setRecoveryKey(event.target.value)}
+              className="font-mono text-[13px] uppercase"
+              hint={
+                recoveryKey && !isWellFormedRecoveryKey(recoveryKey)
+                  ? t('recoverAccount.keyHint')
+                  : undefined
+              }
+            />
+            <PasswordField
+              label={t('protect.newPassword')}
+              value={password}
+              onChange={setPassword}
+              autoComplete="new-password"
+              meter
+              hint={tooWeak ? t('protect.hint12') : undefined}
+            />
+            <PasswordField
+              label={t('protect.confirmNew')}
+              value={confirm}
+              onChange={setConfirm}
+              autoComplete="new-password"
+              error={confirm && confirm !== password ? t('common.passwordsDiffer') : null}
+            />
+          </>
+        )}
       </div>
 
       {error && <Callout tone="danger">{error}</Callout>}
@@ -906,6 +949,49 @@ function breakdown(sync: SyncSummary, total: number, t: Translator): string {
   ].filter(Boolean);
   if (parts.length > 0) return parts.join(' · ');
   return total > 0 ? t('welcome.inSync') : t('welcome.nothing');
+}
+
+/**
+ * Shown right after creating a brand-new account with an empty vault: gets the
+ * person straight to adding or importing their first code instead of stopping
+ * them at a recovery-key screen while the vault holds nothing yet.
+ */
+export function SignedUpWelcome({
+  email,
+  onOpenAccounts,
+  onOpenBackup,
+  onDone,
+}: {
+  email: string;
+  onOpenAccounts: () => void;
+  onOpenBackup: () => void;
+  onDone: () => void;
+}) {
+  const t = useT();
+  return (
+    <AuthCard>
+      <div className="flex flex-col gap-6">
+        <div className="flex flex-col items-center gap-4 text-center">
+          <Mark icon={<CheckIcon />} tone="success" />
+          <div>
+            <h2 className="text-[18px] font-semibold tracking-tight">{t('ready.empty')}</h2>
+            <p className="mt-1 text-[13px] text-neutral-600 dark:text-neutral-400">{email}</p>
+          </div>
+        </div>
+        <div className="flex flex-col gap-2">
+          <Button variant="primary" className="w-full" onClick={onOpenAccounts}>
+            {t('vault.empty.add')}
+          </Button>
+          <Button className="w-full" onClick={onOpenBackup}>
+            {t('backup.choice.import.title')}
+          </Button>
+          <Button variant="ghost" className="w-full" onClick={onDone}>
+            {t('common.done')}
+          </Button>
+        </div>
+      </div>
+    </AuthCard>
+  );
 }
 
 /**

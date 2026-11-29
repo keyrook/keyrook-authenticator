@@ -33,6 +33,8 @@ export const SIGN_IN_FRAGMENT = '#account/sign-in';
 export const CREATE_FRAGMENT = '#account/create';
 /** The popup's "Continue with a passkey": the popup closes when Chrome asks, so Settings asks instead. */
 export const PASSKEY_FRAGMENT = '#account/passkey';
+/** From a pending recovery key reminder: opens directly onto the sheet to save it. */
+export const SAVE_KEY_FRAGMENT = '#account/save-key';
 
 /** Every place in Settings a page may open it at (`Host.openSettings`). */
 export type SettingsFragment =
@@ -40,15 +42,17 @@ export type SettingsFragment =
   | typeof ACCOUNT_FRAGMENT
   | typeof SIGN_IN_FRAGMENT
   | typeof CREATE_FRAGMENT
-  | typeof PASSKEY_FRAGMENT;
+  | typeof PASSKEY_FRAGMENT
+  | typeof SAVE_KEY_FRAGMENT;
 
-export type AccountRequest = 'account' | 'signIn' | 'create' | 'passkey';
+export type AccountRequest = 'account' | 'signIn' | 'create' | 'passkey' | 'saveKey';
 
 const ACCOUNT_REQUESTS: Record<string, AccountRequest> = {
   [ACCOUNT_FRAGMENT]: 'account',
   [SIGN_IN_FRAGMENT]: 'signIn',
   [CREATE_FRAGMENT]: 'create',
   [PASSKEY_FRAGMENT]: 'passkey',
+  [SAVE_KEY_FRAGMENT]: 'saveKey',
 };
 
 /**

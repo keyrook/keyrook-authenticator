@@ -78,14 +78,6 @@ function assertStrongPassword(password: string): void {
   if (problem) throw new Error(problem);
 }
 
-function assertNotAuthenticator(product: string): void {
-  assertProductName(product);
-  // Keyrook Authenticator signs up without a root, as it always has: a root is
-  // made only when a second product joins, so its older builds are refused as
-  // little as possible (the key design, section 10).
-  if (product === AUTHENTICATOR) throw new Error('Keyrook Authenticator makes an account without a root.');
-}
-
 function assertSameAccount(held: AccountKeysResponse, accountId: string): void {
   if (held.accountId !== accountId) throw new Error('The server answered for another account.');
 }
@@ -94,10 +86,10 @@ function assertSameAccount(held: AccountKeysResponse, accountId: string): void {
 async function initialKeys(
   accountId: string,
   product: string,
-  under: { keys: AccountKeys | null; recoveryKey: string },
+  under: { keys: AccountKeys | null; recoveryKey: string; existingKey?: CryptoKey },
 ): Promise<{ initial: InitialKeys; productKey: ProductKey }> {
   const root = await newAccountRoot();
-  const key = await generateDataKey();
+  const key = under.existingKey ?? (await generateDataKey());
   const now = Date.now();
   const initial: InitialKeys = {
     accountId,
@@ -136,17 +128,19 @@ export async function createAccount(
     product: string;
     deviceId: string;
     deviceName: string;
+    /** Local vault key to keep as this product's first key (e.g. Keyrook Authenticator's existing vault). */
+    existingKey?: CryptoKey;
     /** Only to make tests quick; a new account otherwise takes the default. */
     kdf?: AccountKdfParams;
   },
 ): Promise<NewAccount> {
-  assertNotAuthenticator(input.product);
+  assertProductName(input.product);
   assertStrongPassword(input.password);
   const kdf = input.kdf ?? newAccountKdfParams();
   const keys = await deriveAccountKeys(input.password, kdf);
   const accountId = crypto.randomUUID();
   const recoveryKey = generateRecoveryKey();
-  const { initial, productKey } = await initialKeys(accountId, input.product, { keys, recoveryKey });
+  const { initial, productKey } = await initialKeys(accountId, input.product, { keys, recoveryKey, ...(input.existingKey ? { existingKey: input.existingKey } : {}) });
   const session = await register(
     server.baseUrl,
     {
@@ -155,6 +149,9 @@ export async function createAccount(
       authHash: keys.authHash,
       kdf,
       keys: initial,
+      ...(input.product === AUTHENTICATOR
+        ? { protectedKey: await wrapDataKey(keys.stretchedKey, productKey.key), keyCheck: initial.keyCheck! }
+        : {}),
       deviceId: input.deviceId,
       deviceName: input.deviceName,
     },
@@ -165,21 +162,52 @@ export async function createAccount(
 }
 
 /**
- * Makes an account that signs in with Google or GitHub. With no password, the
- * recovery key is the only way back in once every device is gone, so the root
- * is wrapped under it from the start.
+ * Makes an account that signs in with Google or GitHub. When `password` is
+ * given, the account also opens with that master password on every device and
+ * app (no pairing or recovery key needed to sign in elsewhere); without one,
+ * the recovery key is the only way back in once every device is gone.
  */
 export async function createProviderAccount(
   server: AccountServer,
-  input: { signupToken: string; product: string; deviceId: string; deviceName: string },
+  input: {
+    signupToken: string;
+    product: string;
+    deviceId: string;
+    deviceName: string;
+    password?: string;
+    kdf?: AccountKdfParams;
+    existingKey?: CryptoKey;
+  },
 ): Promise<{ session: ProviderLogin; productKey: ProductKey; recoveryKey: string }> {
-  assertNotAuthenticator(input.product);
+  assertProductName(input.product);
+  let passwordKeysPair: { kdf: AccountKdfParams; keys: AccountKeys } | null = null;
+  if (input.password !== undefined) {
+    assertStrongPassword(input.password);
+    const kdf = input.kdf ?? newAccountKdfParams();
+    passwordKeysPair = { kdf, keys: await deriveAccountKeys(input.password, kdf) };
+  }
   const accountId = crypto.randomUUID();
   const recoveryKey = generateRecoveryKey();
-  const { initial, productKey } = await initialKeys(accountId, input.product, { keys: null, recoveryKey });
+  const { initial, productKey } = await initialKeys(accountId, input.product, {
+    keys: passwordKeysPair?.keys ?? null,
+    recoveryKey,
+    ...(input.existingKey ? { existingKey: input.existingKey } : {}),
+  });
   const session = await providerRegister(
     server.baseUrl,
-    { signupToken: input.signupToken, keys: initial, deviceId: input.deviceId, deviceName: input.deviceName },
+    {
+      signupToken: input.signupToken,
+      ...(passwordKeysPair
+        ? {
+            authHash: passwordKeysPair.keys.authHash,
+            kdf: passwordKeysPair.kdf,
+            ...(input.product === AUTHENTICATOR ? { protectedKey: await wrapDataKey(passwordKeysPair.keys.stretchedKey, productKey.key) } : {}),
+          }
+        : {}),
+      keys: initial,
+      deviceId: input.deviceId,
+      deviceName: input.deviceName,
+    },
     server.fetcher,
   );
   if (session.account.id !== accountId) throw new Error('The server made the account under another id.');

@@ -54,7 +54,7 @@ export async function startAccountOver(
     deviceName: string;
     kdf?: AccountKdfParams;
   },
-): Promise<{ executesAt: number; recoveryKey: string }> {
+): Promise<{ executesAt: number; recoveryKey: string; immediate?: boolean }> {
   assertProductName(input.product);
   const begun = await beginStartOver(server.baseUrl, { email: input.email, code: input.code }, server.fetcher);
   const { accountId } = begun;
@@ -70,7 +70,7 @@ export async function startAccountOver(
   const root = await newAccountRoot();
   const key = await generateDataKey();
   const recoveryKey = generateRecoveryKey();
-  const { executesAt } = await startOver(
+  const { executesAt, immediate } = await startOver(
     server.baseUrl,
     {
       schedule: true,
@@ -95,7 +95,7 @@ export async function startAccountOver(
     },
     server.fetcher,
   );
-  return { executesAt, recoveryKey };
+  return { executesAt, recoveryKey, ...(immediate ? { immediate } : {}) };
 }
 
 /**

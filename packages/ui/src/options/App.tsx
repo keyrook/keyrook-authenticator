@@ -17,7 +17,7 @@ import { Spinner, cx } from '../components/primitives.js';
 import { RecoveryScreen } from '../popup/RecoveryScreen.js';
 import { SetupScreen } from '../popup/SetupScreen.js';
 import { UnlockScreen } from '../popup/UnlockScreen.js';
-import { AccountPanel } from './AccountPanel.js';
+import { AccountPanel, sheetProtects } from './AccountPanel.js';
 import { AccountsPanel } from './AccountsPanel.js';
 import { BackupPanel } from './BackupPanel.js';
 import { SecurityPanel } from './SecurityPanel.js';
@@ -194,7 +194,9 @@ function Settings({
   const count = liveItems(data).length;
   const signedIn = Boolean(data.account.email) && data.account.plan === 'synced';
   // The one thing that can still go permanently wrong, marked where it is fixed.
-  const recoveryReady = status.hasRecovery && (!signedIn || status.accountRecovery);
+  const recoveryReady =
+    (signedIn ? sheetProtects(data, status.accountRecovery) : status.hasRecovery) &&
+    !(count > 0 && Boolean(data.sync.pendingRecoveryKey));
 
   const identity = (
     <div className="flex items-center gap-3 px-3">
@@ -255,6 +257,7 @@ function Settings({
           accountRecovery={status.accountRecovery}
           onOpenSecurity={() => go('security')}
           onOpenAccounts={() => go('accounts')}
+          onOpenBackup={() => go('backup')}
         />
       )}
       {tab === 'general' && <GeneralPanel data={data} mutate={mutate} />}

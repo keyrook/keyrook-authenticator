@@ -485,13 +485,9 @@ export const it: Dictionary = {
   'sheet.apart': 'Tienila lontano dalla tua email e non inviartela mai per email: con questa chiave e il tuo indirizzo email, qualcuno può impostare una nuova password e aprire i tuoi codici.',
   'sheet.apartProvider': 'Tienila lontano dall’account Google o GitHub con cui accedi, e non conservarla mai nella posta o nello spazio di archiviazione di quell’account: con questa chiave e quell’account, qualcuno può aprire i tuoi codici.',
   'sheet.kept': 'L’ho salvata',
-  'sheet.checkHeading': 'Controlla di averla salvata',
-  'sheet.checkLead': 'Digita due gruppi della chiave da quello che hai salvato. I gruppi sono i blocchi di quattro tra i trattini, contati da sinistra.',
-  'sheet.group': 'Gruppo {position}',
-  'sheet.check': 'Controlla',
-  'sheet.mismatch': 'Non è quello che dice la tua chiave. Guarda di nuovo quello che hai salvato, oppure mostra di nuovo la chiave e salvala adesso.',
-  'sheet.showAgain': 'Mostra di nuovo la chiave',
   'sheet.download': 'Scarica il foglio',
+  'sheet.downloaded': 'Scaricato',
+  'sheet.saveLater': 'Salva più tardi',
   'sheet.copy': 'Copia',
 
   // --- Gruppi -------------------------------------------------------------------
@@ -809,6 +805,8 @@ export const it: Dictionary = {
   'kit.none': 'Ancora nessuna chiave di recupero',
   'kit.vaultOnly': 'Apre questa cassaforte, ma non il tuo account',
   'kit.issued': 'È stata creata una chiave di recupero',
+  'kit.pendingBanner': 'Salva la chiave di recupero per poter rientrare nel tuo account se perdi questo dispositivo o dimentichi la password.',
+  'kit.saveKey': 'Salva la chiave di recupero',
   'kit.issueNew': 'Creane una nuova',
   'kit.create': 'Crea una chiave di recupero',
   'kit.beforeSignIn':

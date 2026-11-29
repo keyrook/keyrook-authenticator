@@ -21,7 +21,7 @@
 <!-- Built by authenticator-x's scripts/render-intro.mjs from site/src/intro.html,
      with keyrook.com's own build at {{KEYROOK_SITE}}: its header, footer and
      stylesheet, so this page is one of keyrook.com's. Keyrook Authenticator as
-     the stores ship it: 0.5 in Chrome, Edge and Firefox, 0.1 on Android. Brave
+     the stores ship it: 0.5.2 in Chrome, Edge and Firefox, 0.2.0 on Android. Brave
      installs it from the Chrome Web Store. Nothing here is fetched from
      anywhere else and no script runs; the film plays from this folder. -->
 <style>{{STYLE}}</style>
@@ -187,8 +187,8 @@
           Authenticator shows each account's setup code for any other app to scan.</p>
           <ul class="checks">
             <li>{{tick:green}}Your phone's codes on your computer in a couple of minutes</li>
-            <li>{{tick:green}}Encrypted backups you keep yourself</li>
-            <li>{{tick:green}}Nothing kept hostage: every account can leave</li>
+            <li>{{tick:green}}Single-use backup codes encrypted inside each account, ticked off as you spend them</li>
+            <li>{{tick:green}}Encrypted backups you keep yourself — nothing kept hostage</li>
           </ul>
         </div>
         <div class="product-shot">
@@ -207,9 +207,9 @@
           account, send them its codes by link, for five minutes up to an hour. The codes are
           worked out ahead on your device; the secret never leaves it.</p>
           <ul class="checks">
-            <li>{{tick:green}}The codes ride in the part of a link no server receives</li>
-            <li>{{tick:green}}The link stops working when its time is up</li>
+            <li>{{tick:green}}The codes ride in the part of a link no server receives, and expire on time</li>
             <li>{{tick:green}}Steam Guard codes can be shared the same way</li>
+            <li>{{tick:green}}For ongoing sharing, keep shared 2FA vaults inside a Keyrook Family</li>
           </ul>
         </div>
         <div class="product-shot">
@@ -377,14 +377,15 @@
           <summary><span class="kr-h4">Which browsers and phones does it work on?</span>{{icon:plus}}</summary>
           <p>Chrome, Microsoft Edge and Firefox, on Windows, macOS and Linux. Brave installs it
           from the Chrome Web Store, as do other browsers that take Chrome's extensions. And
-          Android phones, from Google Play. Firefox has everything but unlocking with your
-          fingerprint or a security key, which it does not let an extension do. There is no
-          iPhone app yet.</p>
+          Android phones, from Google Play — including tapping a YKOATH hardware security key over
+          NFC to view its codes without storing secrets on the phone. Firefox has everything but
+          unlocking with your fingerprint or a security key, which it does not let an extension
+          do. There is no iPhone app yet.</p>
         </details>
         <details>
           <summary><span class="kr-h4">How do I move my codes from Google Authenticator?</span>{{icon:plus}}</summary>
           <p>In Google Authenticator, choose Transfer accounts, then Export, and scan the codes
-          it shows with Keyrook Authenticator's camera. <a href="/guides/#from-google">How to</a>.</p>
+          it shows with Keyrook Authenticator's camera. <a href="/help/#from-google">How to</a>.</p>
         </details>
         <details>
           <summary><span class="kr-h4">What if I lose my phone or computer?</span>{{icon:plus}}</summary>
@@ -440,7 +441,7 @@
             <li><a class="platform kr-press" href="https://chromewebstore.google.com/detail/occcfljfhlijenkofoceocnimkfpdndl">{{logo:brave}}<span><b>Brave</b><span class="kr-caption">Chrome Web Store</span></span></a></li>
             <li><a class="platform kr-press" href="https://play.google.com/store/apps/details?id=com.keyrook.authenticator">{{logo:googleplay}}<span><b>Android</b><span class="kr-caption">Google Play</span></span></a></li>
           </ul>
-          <p class="card-links kr-small"><a href="/guides/#add">How to start</a><a href="https://github.com/keyrook/keyrook-authenticator">Source code</a><a href="/authenticator/privacy/">Privacy policy</a></p>
+          <p class="card-links kr-small"><a href="/help/#add">How to start</a><a href="https://github.com/keyrook/keyrook-authenticator">Source code</a><a href="/authenticator/privacy/">Privacy policy</a></p>
         </div>
         <div class="get-card">
           <div class="product-head">

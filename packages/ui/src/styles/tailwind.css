@@ -180,10 +180,11 @@
     font-size: max(16px, 1em);
   }
 
-  /* A link in a sentence keeps its line, and takes a taller touch. */
+  /* A link in a sentence keeps its line, and takes a taller touch (15px each
+     side clears 44px even on 11.5px text with tighter Linux font metrics). */
   [data-window='app'] a[href] {
-    padding-block: 14px;
-    margin-block: -14px;
+    padding-block: 15px;
+    margin-block: -15px;
   }
 
   /*

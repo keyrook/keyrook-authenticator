@@ -14,6 +14,7 @@ import {
 import { host } from '../host.js';
 import { BackgroundError, send, type Mutate } from '../lib/protocol.js';
 import { Button, Callout, Field, Spinner } from '../components/primitives.js';
+import { PasswordField } from '../components/password.js';
 import { RecoveryKeySheet } from './RecoveryKeySheet.js';
 import { PageHeader, Row, Section, Select, StateDot, Toggle } from './Section.js';
 import { AccountPageLink, sheetProtects } from './AccountPanel.js';
@@ -48,7 +49,8 @@ export function SecurityPanel({
   const { settings } = data;
   const passwordProtected = protectionMode === 'passphrase';
 
-  const recoveryReady = signedIn ? sheetProtects(data, accountRecovery) : hasRecovery;
+  const recoveryReady =
+    (signedIn ? sheetProtects(data, accountRecovery) : hasRecovery) && !data.sync.pendingRecoveryKey;
   const provider = data.account.method === 'provider' ? data.account.provider : undefined;
   // Decided once, as the tab opens. Moving the group the moment a key is
   // issued would remount it, and the key — shown once, kept nowhere — would
@@ -61,7 +63,11 @@ export function SecurityPanel({
   // is this app's kit, made here: the account page sends such an account back
   // here for it.
   const recovery = signedIn && data.account.keys ? (
-    <AccountRecoverySection protects={recoveryReady} />
+    <AccountRecoverySection
+      protects={recoveryReady}
+      pendingRecoveryKey={data.sync.pendingRecoveryKey}
+      provider={provider}
+    />
   ) : (
     <RecoverySection
       mode={protectionMode}
@@ -69,6 +75,7 @@ export function SecurityPanel({
       signedIn={signedIn}
       accountRecovery={accountRecovery}
       provider={provider}
+      pendingRecoveryKey={data.sync.pendingRecoveryKey}
     />
   );
 
@@ -564,12 +571,40 @@ function DangerZone({ onReset }: { onReset: () => Promise<void> }) {
   );
 }
 
-/** The recovery key of an account with a root, which lives on the account page. */
-function AccountRecoverySection({ protects }: { protects: boolean }) {
+/** The recovery key of an account with a root, managed on the account page or rotated directly for passwordless provider accounts. */
+function AccountRecoverySection({
+  protects,
+  pendingRecoveryKey,
+  provider,
+}: {
+  protects: boolean;
+  pendingRecoveryKey?: string | undefined;
+  /** Present when the signed-in account has no password (Google/GitHub only). */
+  provider: SignInProvider | undefined;
+}) {
   const t = useT();
   const [recoveryKey, setRecoveryKey] = useState('');
+  const [issued, setIssued] = useState<string | null>(null);
+  const [rotating, setRotating] = useState<'key' | 'password' | null>(null);
+  const [nextPassword, setNextPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [stepAsked, setStepAsked] = useState(false);
+  const [step, setStep] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const tooWeak = nextPassword.length > 0 && accountPasswordProblem(nextPassword) !== null;
+  const passwordReady =
+    rotating !== 'password' || (nextPassword.length >= 8 && !tooWeak && nextPassword === confirmPassword);
+
+  function closeRotate() {
+    setRotating(null);
+    setNextPassword('');
+    setConfirmPassword('');
+    setStepAsked(false);
+    setStep('');
+    setError(null);
+  }
 
   // Typed here once, the key records itself as protecting this app. The
   // account page cannot record it — the mark is sealed under this app's key —
@@ -589,39 +624,148 @@ function AccountRecoverySection({ protects }: { protects: boolean }) {
     }
   }
 
+  async function rotate(event: React.FormEvent) {
+    event.preventDefault();
+    if (busy || !rotating || !passwordReady) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const { recoveryKey: fresh } = await send({
+        type: 'account/rotateRoot',
+        ...(rotating === 'password' ? { newPassword: nextPassword } : {}),
+        ...(stepAsked ? { secondStep: answerOf(step) } : {}),
+      });
+      closeRotate();
+      setIssued(fresh);
+    } catch (cause) {
+      const key = cause instanceof BackgroundError ? cause.key : undefined;
+      if (key === 'error.secondStep.missing') setStepAsked(true);
+      else setError(errorText(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <Section title={t('kit.title')} description={t('accountPage.recoveryKey')}>
-      <Row
-        label={
-          <span className="flex items-center">
-            <StateDot good={protects} />
-            {protects ? t('accountPage.sheetProtects') : t('accountPage.sheetUnknown')}
-          </span>
-        }
-        control={<AccountPageLink view="recovery">{t('accountPage.open')}</AccountPageLink>}
-      >
-        {!protects && (
-          <form onSubmit={check} className="flex flex-col gap-3">
-            <p className="text-[12.5px] leading-relaxed text-neutral-600 dark:text-neutral-400">{t('sheetCheck.lead')}</p>
-            <Field
-              label={t('recover.keyLabel')}
-              autoComplete="off"
-              spellCheck={false}
-              placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
-              value={recoveryKey}
-              onChange={(event) => setRecoveryKey(event.target.value)}
-              className="font-mono text-[13px] uppercase"
-              hint={recoveryKey && !isWellFormedRecoveryKey(recoveryKey) ? t('recoverAccount.keyHint') : t('sheetCheck.lost')}
-            />
-            {error && <Callout tone="danger">{error}</Callout>}
-            <div>
-              <Button type="submit" variant="primary" disabled={busy || !isWellFormedRecoveryKey(recoveryKey)}>
-                {busy ? <Spinner /> : null} {t('sheetCheck.submit')}
-              </Button>
-            </div>
-          </form>
-        )}
-      </Row>
+      {issued ? (
+        <div className="p-4">
+          <RecoveryKeySheet
+            recoveryKey={issued}
+            onDone={() => {
+              void send({ type: 'vault/confirmRecoveryKey' }).catch(() => undefined);
+              setIssued(null);
+            }}
+            apart={provider ? 'provider' : 'password'}
+          />
+        </div>
+      ) : (
+        <Row
+          label={
+            <span className="flex items-center">
+              <StateDot good={protects} />
+              {protects ? t('accountPage.sheetProtects') : t('accountPage.sheetUnknown')}
+            </span>
+          }
+          control={
+            rotating === null && (
+              <div className="flex flex-wrap gap-2">
+                {pendingRecoveryKey && (
+                  <Button variant="primary" size="sm" onClick={() => setIssued(pendingRecoveryKey)}>
+                    {t('kit.saveKey')}
+                  </Button>
+                )}
+                {provider && (
+                  <>
+                    <Button variant="secondary" size="sm" onClick={() => setRotating('key')}>
+                      {t('kit.issueNew')}
+                    </Button>
+                    <Button variant="secondary" size="sm" onClick={() => setRotating('password')}>
+                      {t('protect.setPassword')}
+                    </Button>
+                  </>
+                )}
+                <AccountPageLink view="recovery">{t('accountPage.open')}</AccountPageLink>
+              </div>
+            )
+          }
+        >
+          {pendingRecoveryKey && rotating === null && (
+            <Callout tone="warning">{t('kit.pendingBanner')}</Callout>
+          )}
+          {rotating !== null && provider && (
+            <form onSubmit={rotate} className="flex flex-col gap-3">
+              <p className="text-[12px] leading-relaxed text-neutral-600 dark:text-neutral-400">
+                {t('kit.reauth', { provider: providerLabel(provider) })}
+              </p>
+              {rotating === 'password' && (
+                <>
+                  <PasswordField
+                    label={t('create.password')}
+                    value={nextPassword}
+                    onChange={setNextPassword}
+                    autoComplete="new-password"
+                    autoFocus
+                    meter
+                    hint={tooWeak ? t('protect.hint12') : undefined}
+                  />
+                  <PasswordField
+                    label={t('protect.confirmNew')}
+                    value={confirmPassword}
+                    onChange={setConfirmPassword}
+                    autoComplete="new-password"
+                    error={confirmPassword && confirmPassword !== nextPassword ? t('common.passwordsDiffer') : null}
+                  />
+                </>
+              )}
+              {stepAsked && (
+                <Field
+                  label={t('secondStep.field')}
+                  autoComplete="one-time-code"
+                  autoFocus
+                  spellCheck={false}
+                  value={step}
+                  onChange={(event) => setStep(event.target.value)}
+                  className="font-mono text-[15px] tracking-wide"
+                />
+              )}
+              {error && <Callout tone="danger">{error}</Callout>}
+              <div className="flex gap-2">
+                <Button
+                  type="submit"
+                  variant="primary"
+                  disabled={busy || !passwordReady || (stepAsked && step.trim().length < 6)}
+                >
+                  {busy ? <Spinner /> : null}
+                  {rotating === 'password' ? t('protect.setPassword') : t('kit.createConfirm')}
+                </Button>
+                <Button onClick={closeRotate}>{t('common.cancel')}</Button>
+              </div>
+            </form>
+          )}
+          {!protects && !pendingRecoveryKey && rotating === null && (
+            <form onSubmit={check} className="flex flex-col gap-3">
+              <p className="text-[12.5px] leading-relaxed text-neutral-600 dark:text-neutral-400">{t('sheetCheck.lead')}</p>
+              <Field
+                label={t('recover.keyLabel')}
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
+                value={recoveryKey}
+                onChange={(event) => setRecoveryKey(event.target.value)}
+                className="font-mono text-[13px] uppercase"
+                hint={recoveryKey && !isWellFormedRecoveryKey(recoveryKey) ? t('recoverAccount.keyHint') : t('sheetCheck.lost')}
+              />
+              {error && <Callout tone="danger">{error}</Callout>}
+              <div>
+                <Button type="submit" variant="primary" disabled={busy || !isWellFormedRecoveryKey(recoveryKey)}>
+                  {busy ? <Spinner /> : null} {t('sheetCheck.submit')}
+                </Button>
+              </div>
+            </form>
+          )}
+        </Row>
+      )}
     </Section>
   );
 }
@@ -642,6 +786,7 @@ function RecoverySection({
   signedIn,
   accountRecovery,
   provider,
+  pendingRecoveryKey,
 }: {
   mode: ProtectionMode;
   hasRecovery: boolean;
@@ -649,6 +794,7 @@ function RecoverySection({
   accountRecovery: boolean;
   /** Signed in with Google or GitHub: a fresh sign-in there stands in for the password. */
   provider: SignInProvider | undefined;
+  pendingRecoveryKey?: string | undefined;
 }) {
   const t = useT();
   const reauth = signedIn && provider !== undefined;
@@ -705,7 +851,7 @@ function RecoverySection({
       await send({ type: 'vault/removeRecoveryKit', ...proof() });
     });
 
-  const ready = hasRecovery && (!signedIn || accountRecovery);
+  const ready = hasRecovery && (!signedIn || accountRecovery) && !pendingRecoveryKey;
 
   return (
     <Section
@@ -724,7 +870,10 @@ function RecoverySection({
         <div className="p-4">
           <RecoveryKeySheet
             recoveryKey={issued}
-            onDone={() => setIssued(null)}
+            onDone={() => {
+              void send({ type: 'vault/confirmRecoveryKey' }).catch(() => undefined);
+              setIssued(null);
+            }}
             apart={reauth ? 'provider' : signedIn ? 'password' : undefined}
           />
         </div>
@@ -740,6 +889,11 @@ function RecoverySection({
           control={
             asking === null && (
               <div className="flex gap-2">
+                {pendingRecoveryKey && (
+                  <Button variant="primary" size="sm" onClick={() => setIssued(pendingRecoveryKey)}>
+                    {t('kit.saveKey')}
+                  </Button>
+                )}
                 <Button
                   variant={hasRecovery ? 'secondary' : 'primary'}
                   size="sm"
@@ -758,8 +912,11 @@ function RecoverySection({
             )
           }
         >
-          {(error || (hasRecovery && signedIn && !accountRecovery) || (!hasRecovery && asking === null) || asking !== null) && (
+          {(error || Boolean(pendingRecoveryKey) || (hasRecovery && signedIn && !accountRecovery) || (!hasRecovery && asking === null) || asking !== null) && (
             <div className="flex flex-col gap-3">
+              {pendingRecoveryKey && asking === null && (
+                <Callout tone="warning">{t('kit.pendingBanner')}</Callout>
+              )}
               {error && (
                 <Callout tone="danger">
                   <p>{error}</p>

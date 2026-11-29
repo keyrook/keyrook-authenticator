@@ -35,6 +35,7 @@ import {
   DecryptionError,
   deviceKeyring,
   fromBase64,
+  HttpSyncAdapter,
   logout,
   openProductKey,
   openRootWithPasskey,
@@ -151,14 +152,20 @@ async function openWithRoot(
   root: AccountRoot,
   tokens: TokenStore,
 ): Promise<{ key: CryptoKey; keys: ReturnType<typeof keyStateOf>; mustReplace: boolean }> {
-  const api = new OpeningOnly({ baseUrl: platform().syncApiUrl, tokens, fetcher: serverFetch() });
+  const normalApi = new HttpSyncAdapter({ baseUrl: platform().syncApiUrl, tokens, fetcher: serverFetch() });
   const held = unlocked.data.account.keys;
   const pinned = held?.accountId === session.account.id ? held : undefined;
   try {
+    const serverState = await normalApi.accountKeys();
+    const api =
+      !serverState.box && serverState.hasLegacyKey === true
+        ? new OpeningOnly({ baseUrl: platform().syncApiUrl, tokens, fetcher: serverFetch() })
+        : normalApi;
     const opened = await openProductKey(api, {
       accountId: session.account.id,
       product: PRODUCT,
       unlockWith: { root },
+      existingKey: unlocked.dataKey,
       ...(pinned ? { pinned: { root: pinned.root } } : {}),
     });
     // Another product replaced the root, and this app's key has not
@@ -166,8 +173,12 @@ async function openWithRoot(
     if (opened.status === 'awaiting-confirmation') fail('error.keys.awaitingConfirmation');
     // No root to open it with, though the passkey opened one: the server's
     // account and its wrap disagree, and the password sorts it out.
-    if (opened.status !== 'open') refuse(session);
-    return { key: opened.productKey.key, keys: keyStateOf(opened.productKey), mustReplace: opened.mustReplace };
+    if (opened.status !== 'open' && opened.status !== 'joined') refuse(session);
+    return {
+      key: opened.productKey.key,
+      keys: keyStateOf(opened.productKey),
+      mustReplace: opened.status === 'open' && opened.mustReplace,
+    };
   } catch (error) {
     await endUnused(tokens);
     if (error instanceof NoKeyToOpen) refuse(session);

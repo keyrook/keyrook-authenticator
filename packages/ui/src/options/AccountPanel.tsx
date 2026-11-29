@@ -23,7 +23,7 @@ import {
 import { RecoveryKeySheet } from './RecoveryKeySheet.js';
 import { PasswordField } from '../components/password.js';
 import { PageHeader, Row, Section } from './Section.js';
-import { FreshRecoveryKey, SignedInWelcome, SyncAuth, type BackupCount } from './SyncAuth.js';
+import { FreshRecoveryKey, SignedInWelcome, SignedUpWelcome, SyncAuth, type BackupCount } from './SyncAuth.js';
 import { askToSend } from './auth-ui.js';
 import { PairingRequests, ProviderMark, providerLabel } from './ProviderSignIn.js';
 import { RemovedFromAccount } from '../components/RemovedFromAccount.js';
@@ -39,14 +39,16 @@ export function AccountPanel({
   openOn,
   onOpenSecurity,
   onOpenAccounts,
+  onOpenBackup,
 }: {
   data: VaultData;
   protectionMode: 'device' | 'passphrase';
   accountRecovery: boolean;
   /** The email form the popup asked for, if it asked for one. */
-  openOn?: 'signIn' | 'create' | 'passkey' | null;
+  openOn?: 'signIn' | 'create' | 'passkey' | 'saveKey' | null;
   onOpenSecurity: () => void;
   onOpenAccounts: () => void;
+  onOpenBackup: () => void;
 }) {
   const t = useT();
   const signedIn = Boolean(data.account.email) && data.account.plan === 'synced';
@@ -59,7 +61,12 @@ export function AccountPanel({
   const providerAccount = data.account.method === 'provider';
   // Issued with the account itself. Held here, above the forms, because the
   // sign-up form is gone the moment the account exists.
-  const [freshKey, setFreshKey] = useState<string | null>(null);
+  const [freshKey, setFreshKey] = useState<string | null>(
+    openOn === 'saveKey' ? (data.sync.pendingRecoveryKey ?? null) : null,
+  );
+  // Shown straight after signing up with an empty vault: send the person to add
+  // or import their first code rather than blocking them on a recovery sheet.
+  const [signedUpWelcome, setSignedUpWelcome] = useState(false);
   // What the first sync after joining did, until the user has seen it.
   const [welcome, setWelcome] = useState<
     (Omit<SignInResult, 'status'> & { how: 'signIn' | 'recover' }) | null
@@ -132,12 +139,33 @@ export function AccountPanel({
     );
   }
 
+  if (signedUpWelcome && signedIn) {
+    return (
+      <SignedUpWelcome
+        email={data.account.email!}
+        onOpenAccounts={() => {
+          setSignedUpWelcome(false);
+          onOpenAccounts();
+        }}
+        onOpenBackup={() => {
+          setSignedUpWelcome(false);
+          onOpenBackup();
+        }}
+        onDone={() => setSignedUpWelcome(false)}
+      />
+    );
+  }
+
   if (freshKey) {
     return (
       <FreshRecoveryKey backup={backup} provider={provider}>
         <RecoveryKeySheet
           recoveryKey={freshKey}
-          onDone={() => setFreshKey(null)}
+          onDone={() => {
+            void send({ type: 'vault/confirmRecoveryKey' }).catch(() => undefined);
+            setFreshKey(null);
+          }}
+          onDefer={data.sync.pendingRecoveryKey ? () => setFreshKey(null) : undefined}
           wide
           apart={provider ? 'provider' : 'password'}
         />
@@ -155,8 +183,11 @@ export function AccountPanel({
           protectionMode={protectionMode}
           signedOutElsewhere={signedOutElsewhere}
           signedOutProvider={provider}
-          initialStep={openOn ?? undefined}
-          onSignedUp={(recoveryKey) => setFreshKey(recoveryKey)}
+          initialStep={openOn && openOn !== 'saveKey' ? openOn : undefined}
+          onSignedUp={(recoveryKey) => {
+            if (live.length === 0) setSignedUpWelcome(true);
+            else setFreshKey(recoveryKey);
+          }}
           onSignedIn={({ sync, syncError }, how) => setWelcome({ how, sync, syncError })}
           providerError={providerError}
           providerErrorKey={providerErrorKey}
@@ -185,6 +216,7 @@ export function AccountPanel({
               provider={provider}
               accountRecovery={accountRecovery}
               onOpenSecurity={onOpenSecurity}
+              onSavePendingKey={data.sync.pendingRecoveryKey ? () => setFreshKey(data.sync.pendingRecoveryKey!) : undefined}
             />
           ) : (
             <NotAvailableYet />
@@ -261,11 +293,13 @@ function SignedIn({
   provider,
   accountRecovery,
   onOpenSecurity,
+  onSavePendingKey,
 }: {
   data: VaultData;
   provider: SignInProvider | undefined;
   accountRecovery: boolean;
   onOpenSecurity: () => void;
+  onSavePendingKey?: (() => void) | undefined;
 }) {
   const t = useT();
   const [busy, setBusy] = useState(false);
@@ -357,7 +391,20 @@ function SignedIn({
 
       {error && <Callout tone="danger">{error}</Callout>}
 
-      {!sheetProtects(data, accountRecovery) && (
+      {onSavePendingKey && (
+        <Callout tone="warning">
+          <p>{t('kit.pendingBanner')}</p>
+          <button
+            type="button"
+            onClick={onSavePendingKey}
+            className="mt-1.5 font-medium underline underline-offset-2"
+          >
+            {t('kit.saveKey')}
+          </button>
+        </Callout>
+      )}
+
+      {!sheetProtects(data, accountRecovery) && data.items.some((item) => item.deletedAt === null) && (
         // The one thing that can still go permanently wrong for a synced
         // vault, so it sits on this page and not only under Security. An
         // account with a root makes its recovery key on the account page; one

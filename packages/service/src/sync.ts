@@ -19,6 +19,7 @@ import {
   accountPasswordProblem,
   adoptDataKey,
   assertAcceptableAccountKdf,
+  createAccount,
   DecryptionError,
   deviceKeyring,
   deriveAccountKeys,
@@ -26,15 +27,21 @@ import {
   deriveRecoveryAuthHash,
   AUTHENTICATOR,
   HttpSyncAdapter,
+  keepOlderAuthenticatorWorking,
   namedApp,
   namedClient,
   logout,
   newAccountKdfParams,
+  openRootWithPassword,
+  openRootWithRecoveryKey,
   passphraseKeyring,
   prelogin,
   recover,
+  recoverAccount as recoverRootAccount,
   recoverReset,
+  recoverRoot,
   register,
+  requestRecoveryCode,
   sealRecoveryState,
   startRegistration,
   sealVault,
@@ -46,6 +53,7 @@ import {
   updateAccount,
   verifyPassword,
   wrapDataKey,
+  wrapRootUnderPassword,
   beginLogin,
   needsSecondStep,
   type AccountKdfParams,
@@ -66,7 +74,7 @@ import {
   keepOnlyUnsent,
   makeDeviceRemovalProof,
 } from '@authx/core';
-import { markReplacementDue, openAccountKey, previousKeys, productKeyOf, settleKeys } from './keys.js';
+import { keyStateOf, markReplacementDue, openAccountKey, previousKeys, productKeyOf, settleKeys } from './keys.js';
 import { syncAllFamilies } from './family.js';
 import { platform, syncEnabled } from './platform.js';
 import { sessionStart, tokenStore } from './tokens.js';
@@ -139,7 +147,7 @@ function assertStrongEnough(password: string): void {
  * The account's current keys for a password. The KDF parameters come from the
  * server before anything is authenticated, so they are checked, not trusted.
  */
-async function accountKeysFor(email: string, password: string) {
+export async function accountKeysFor(email: string, password: string) {
   const kdf = await prelogin(platform().syncApiUrl, email, serverFetch());
   assertAcceptableAccountKdf(kdf);
   return { kdf, keys: await deriveAccountKeys(password, kdf) };
@@ -212,7 +220,7 @@ export function markEverythingPending(data: VaultData, email: string): VaultData
       items: data.items.map((item) =>
         item.deletedAt === null ? { ...item, syncedRev: 0 } : { ...item, rev: 0, syncedRev: 0 },
       ),
-      sync: { ...data.sync, serverRev: 0, lastSyncAt: null, recoveryAt: 0, epoch: undefined },
+      sync: { ...data.sync, serverRev: 0, lastSyncAt: null, recoveryAt: 0, pendingRecoveryKey: undefined, epoch: undefined },
     },
     // A password account unless the caller says otherwise: a vault once
     // signed in with Google and now with a password must not keep the old way.
@@ -261,7 +269,7 @@ export async function storeSession(session: Pick<LoginResponse, 'accessToken' | 
  * before a code is sent, so nobody waits for an email only to be told the
  * password was never going to do, and again when the account is made.
  */
-async function assertCanSignUpWith(unlocked: UnlockedVault, password: string): Promise<void> {
+export async function assertCanSignUpWith(unlocked: UnlockedVault, password: string): Promise<void> {
   if (unlocked.file.protection.mode === 'passphrase') {
     if (!(await verifyPassword(unlocked.file, password))) {
       fail('error.signupWrongMasterPassword');
@@ -293,35 +301,29 @@ export async function signUp(
   email: string,
   password: string,
   code: string,
-): Promise<{ file: typeof unlocked.file; data: VaultData; authHash: string }> {
+): Promise<{ file: typeof unlocked.file; data: VaultData; recoveryKey: string }> {
   await assertCanSignUpWith(unlocked, password);
 
-  const kdf = newAccountKdfParams();
-  const keys = await deriveAccountKeys(password, kdf);
-
-  // Registering issues the session; there is no need to sign in a second time.
-  await storeSession(
-    await register(
-      platform().syncApiUrl,
-      {
-        email,
-        code,
-        authHash: keys.authHash,
-        kdf,
-        protectedKey: await wrapDataKey(keys.stretchedKey, unlocked.dataKey),
-        keyCheck: await deriveKeyCheck(unlocked.dataKey),
-        deviceId: unlocked.data.sync.deviceId,
-        deviceName: deviceName(),
-      },
-      serverFetch(),
-    ),
+  const made = await createAccount(
+    { baseUrl: platform().syncApiUrl, fetcher: serverFetch() },
+    {
+      email,
+      code,
+      password,
+      product: PRODUCT,
+      existingKey: unlocked.dataKey,
+      deviceId: unlocked.data.sync.deviceId,
+      deviceName: deviceName(),
+    },
   );
+  await storeSession(made.session);
 
-  const data = markEverythingPending(unlocked.data, email);
+  const signed = updateAccount(markEverythingPending(unlocked.data, email), { keys: keyStateOf(made.productKey) });
+  const data = { ...signed, sync: { ...signed.sync, pendingRecoveryKey: made.recoveryKey } };
   return {
     file: await sealVault(unlocked.file, unlocked.dataKey, data),
     data,
-    authHash: keys.authHash,
+    recoveryKey: made.recoveryKey,
   };
 }
 
@@ -424,15 +426,103 @@ const RESETS_THROUGH_ROOT = 'An account with a root resets its password through 
  */
 export async function recoverAccount(
   unlocked: UnlockedVault,
-  email: string,
+  rawEmail: string,
   recoveryKey: string,
   password: string,
-): Promise<{ file: typeof unlocked.file; dataKey: CryptoKey; data: VaultData }> {
+  code?: string,
+): Promise<
+  | { kind: 'needCode' }
+  | { kind: 'done'; file: typeof unlocked.file; dataKey: CryptoKey; data: VaultData }
+> {
   assertStrongEnough(password);
+  const email = rawEmail.trim().toLowerCase();
+  const recoveryAuthHash = await deriveRecoveryAuthHash(recoveryKey);
+
+  if (code !== undefined) {
+    let finalTokens: Tokens | null = null;
+    let recovered: Awaited<ReturnType<typeof recoverRootAccount>>;
+    try {
+      recovered = await recoverRootAccount(
+        { baseUrl: platform().syncApiUrl, fetcher: serverFetch() },
+        {
+          email,
+          recoveryKey,
+          code,
+          newPassword: password,
+          product: PRODUCT,
+          deviceId: unlocked.data.sync.deviceId,
+          deviceName: deviceName(),
+        },
+        (session) => {
+          finalTokens = { accessToken: session.accessToken, refreshToken: session.refreshToken };
+          const store = memoryTokens(session);
+          return new HttpSyncAdapter({
+            baseUrl: platform().syncApiUrl,
+            tokens: {
+              get: () => store.get(),
+              set: async (next) => {
+                finalTokens = next;
+                await store.set(next);
+              },
+              clear: async () => {
+                finalTokens = null;
+                await store.clear();
+              },
+            },
+            fetcher: serverFetch(),
+          });
+        },
+      );
+    } catch (error) {
+      if (error instanceof DecryptionError) fail('error.recoveryKeyWrong');
+      throw error;
+    }
+    if (recovered.opened.status !== 'open' && recovered.opened.status !== 'joined') {
+      fail('error.recoverOnAccountPage');
+    }
+    const { productKey } = recovered.opened;
+    await storeSession({ ...recovered.session, ...(finalTokens ?? {}) });
+    await keepOlderAuthenticatorWorking(adapter(), { keys: recovered.keys, productKey }).catch(() => undefined);
+    const data = updateAccount(markEverythingPending(unlocked.data, email), {
+      keys: keyStateOf(productKey),
+    });
+    return {
+      kind: 'done',
+      file: await adoptDataKey(
+        unlocked.file,
+        await keyringKeepingMode(unlocked.file, password, recovered.kdf),
+        productKey.key,
+        data,
+      ),
+      dataKey: productKey.key,
+      data,
+    };
+  }
+
+  // Rooted accounts (all new accounts across Keyrook) reset via the account
+  // root + an emailed 6-digit code. Probe the root first so a valid recovery
+  // key triggers the code automatically; fall back to the legacy rootless kit
+  // only when the account has no root matching this recovery key.
+  let rootFound: Awaited<ReturnType<typeof recoverRoot>> | null = null;
+  try {
+    rootFound = await recoverRoot(platform().syncApiUrl, { email, recoveryAuthHash }, serverFetch());
+  } catch (error) {
+    if (!(error instanceof SyncHttpError && error.code === 'invalid_credentials')) throw error;
+  }
+  if (rootFound) {
+    try {
+      await openRootWithRecoveryKey(rootFound.recoveryWrap, recoveryKey, rootFound.accountId);
+    } catch (error) {
+      if (error instanceof DecryptionError) fail('error.recoveryKeyWrong');
+      throw error;
+    }
+    await requestRecoveryCode(platform().syncApiUrl, email, serverFetch());
+    return { kind: 'needCode' };
+  }
 
   const { wrap } = await recover(
     platform().syncApiUrl,
-    { email, recoveryAuthHash: await deriveRecoveryAuthHash(recoveryKey) },
+    { email, recoveryAuthHash },
     serverFetch(),
   );
   let dataKey: CryptoKey;
@@ -457,6 +547,7 @@ export async function recoverAccount(
   }
   const data = markEverythingPending(unlocked.data, email);
   return {
+    kind: 'done',
     file: await adoptDataKey(unlocked.file, await keyringKeepingMode(unlocked.file, password, kdf), dataKey, data),
     dataKey,
     data,
@@ -498,16 +589,32 @@ export async function changeAccountPassword(
   if (!isSignedIn(unlocked.data)) return;
   assertStrongEnough(nextPassword);
 
-  const current = await accountKeysFor(unlocked.data.account.email, currentPassword);
+  const api = adapter();
+  const held = await api.accountKeys();
+  const email = held.email ?? unlocked.data.account.email;
+  const current = await accountKeysFor(email, currentPassword);
   const kdf = newAccountKdfParams();
   const next = await deriveAccountKeys(nextPassword, kdf);
 
+  let rootPasswordWrap: Awaited<ReturnType<typeof wrapRootUnderPassword>> | undefined;
+  if (held.root) {
+    if (!held.root.passwordWrap) fail('error.providerHasNoPassword');
+    try {
+      const root = await openRootWithPassword(held.root.passwordWrap, current.keys, held.accountId);
+      rootPasswordWrap = await wrapRootUnderPassword(root, next, held.accountId);
+    } catch (error) {
+      if (error instanceof DecryptionError) fail('error.passwordsDiverged');
+      throw error;
+    }
+  }
+
   try {
-    await adapter().changePassword({
+    await api.changePassword({
       currentAuthHash: current.keys.authHash,
       authHash: next.authHash,
       kdf,
       protectedKey: await wrapDataKey(next.stretchedKey, unlocked.dataKey),
+      ...(rootPasswordWrap ? { rootPasswordWrap } : {}),
     });
   } catch (error) {
     if (error instanceof SyncHttpError && error.code === 'forbidden') {
@@ -532,8 +639,8 @@ export async function assertKitIsAccounts(data: VaultData): Promise<void> {
 }
 
 /** The server's refusals of an owner's second step, which the page answers apart from a wrong password. */
-const SECOND_STEP_MISSING = 'Enter the code from your authenticator app too.';
-const SECOND_STEP_WRONG = 'That code is not right. Enter the one your authenticator app shows now.';
+export const SECOND_STEP_MISSING = 'Enter the code from your authenticator app too.';
+export const SECOND_STEP_WRONG = 'That code is not right. Enter the one your authenticator app shows now.';
 
 /**
  * Sets the account's recovery kit to match this device's, or removes it. Needs
@@ -723,7 +830,7 @@ function forgetAccount(data: VaultData): VaultData {
   const { families: _drop, ...rest } = data;
   void _drop;
   return updateAccount(
-    { ...rest, sync: { ...data.sync, serverRev: 0, lastSyncAt: null, recoveryAt: 0, epoch: undefined } },
+    { ...rest, sync: { ...data.sync, serverRev: 0, lastSyncAt: null, recoveryAt: 0, pendingRecoveryKey: undefined, epoch: undefined } },
     { email: null, plan: 'local', method: undefined, provider: undefined },
   );
 }
@@ -737,7 +844,7 @@ function forgetAccount(data: VaultData): VaultData {
 export async function markSignedOutElsewhere(data: VaultData): Promise<VaultData> {
   await tokenStore.clear();
   return updateAccount(
-    { ...data, sync: { ...data.sync, serverRev: 0, lastSyncAt: null, recoveryAt: 0, epoch: undefined } },
+    { ...data, sync: { ...data.sync, serverRev: 0, lastSyncAt: null, recoveryAt: 0, pendingRecoveryKey: undefined, epoch: undefined } },
     { plan: 'local' },
   );
 }

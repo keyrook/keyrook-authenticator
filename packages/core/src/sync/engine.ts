@@ -437,6 +437,7 @@ export async function syncOnce(data: VaultData, options: SyncOptions): Promise<S
         serverRev,
         lastSyncAt: Date.now(),
         recoveryAt: recoveryFloor,
+        ...(recovery ? { pendingRecoveryKey: undefined } : {}),
         ...(epoch !== undefined ? { epoch } : {}),
       },
     },

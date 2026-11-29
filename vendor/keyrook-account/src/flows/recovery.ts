@@ -247,7 +247,7 @@ export async function replaceAccountRoot(
     method: 'password' | 'provider';
     proof:
       | { keys: AccountKeys }
-      | { reauth: ProviderTicket }
+      | { reauth: ProviderTicket; newPassword?: string; kdf?: AccountKdfParams }
       | { code: string; newPassword: string; kdf?: AccountKdfParams };
     newProductKey?: boolean;
     /** A new recovery key, shown and typed back before this is asked. */
@@ -259,7 +259,7 @@ export async function replaceAccountRoot(
   const { accountId, product } = input.productKey;
   const root = await newAccountRoot();
   const recoveryKey = input.newRecoveryKey ?? generateRecoveryKey();
-  const password = 'newPassword' in input.proof ? await newPasswordKeys(input.proof.newPassword, input.proof.kdf) : undefined;
+  const password = 'newPassword' in input.proof && input.proof.newPassword !== undefined ? await newPasswordKeys(input.proof.newPassword, input.proof.kdf) : undefined;
   const wrapKeys = password?.keys ?? ('keys' in input.proof ? input.proof.keys : null);
   if (input.method === 'password' && !wrapKeys) throw new Error('A password account’s root must be wrapped under the password.');
   const key = input.newProductKey ? await generateDataKey() : input.productKey.key;
@@ -280,7 +280,7 @@ export async function replaceAccountRoot(
   const replaced = await api.rotateRoot({
     publicKey: root.publicKey,
     rootCheck: await deriveRootCheck(root),
-    passwordWrap: input.method === 'password' ? await wrapRootUnderPassword(root, wrapKeys!, accountId) : null,
+    passwordWrap: wrapKeys ? await wrapRootUnderPassword(root, wrapKeys, accountId) : null,
     recoveryWrap: await wrapRootUnderRecoveryKey(root, recoveryKey, accountId),
     recoveryAuthHash: await deriveRecoveryAuthHash(recoveryKey),
     box: await sealProductBox(key, root.publicKey, accountId, product),
@@ -293,7 +293,9 @@ export async function replaceAccountRoot(
     ...(input.secondStep && !('code' in input.proof) ? { secondStep: input.secondStep } : {}),
     ...(password && 'code' in input.proof
       ? { code: input.proof.code, newPassword: { authHash: password.keys.authHash, kdf: password.kdf } }
-      : {}),
+      : password
+        ? { newPassword: { authHash: password.keys.authHash, kdf: password.kdf } }
+        : {}),
   });
   if (replaced.accountId !== accountId || replaced.root?.publicKey !== root.publicKey) {
     throw new Error('The server answered for another account.');

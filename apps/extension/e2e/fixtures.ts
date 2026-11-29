@@ -130,20 +130,15 @@ export async function createDeviceVault(page: Page) {
 const BREAK_RENDERING = 'authx.e2e.breakRendering';
 /** What the broken screen throws, so a test can tell its error from any other. */
 /**
- * Gets past a freshly issued recovery key the way a person must: "I have
- * saved it", then the two groups the sheet asks for, read off the key.
- * Returns the key as shown.
+ * Gets past a freshly issued recovery key the way a person does: ticks the
+ * saved confirmation and clicks Continue. Returns the key as shown.
  */
 export async function saveRecoveryKey(page: Page): Promise<string> {
   const code = page.locator('code.code-digits');
   await expect(code).toBeVisible({ timeout: 30_000 });
   const key = (await code.innerText()).replace(/\s/g, '');
-  await page.getByRole('button', { name: 'I have saved it' }).click();
-  const groups = key.split('-');
-  for (const field of await page.locator('input[data-group]').all()) {
-    await field.fill(groups[Number(await field.getAttribute('data-group')) - 1]!);
-  }
-  await page.getByRole('button', { name: 'Check', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'I have saved it' }).check();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
   return key;
 }
 

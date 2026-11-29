@@ -1,28 +1,30 @@
 import { useState } from 'react';
 import { recoveryKitDocument } from '@authx/core';
-import { Button, Callout, Field } from '../components/primitives.js';
+import { CheckIcon } from '../components/icons.js';
+import { Button, Callout } from '../components/primitives.js';
 import { host } from '../host.js';
-import { groupMatches, pickGroups } from '../lib/sheet-check.js';
 import { useT } from '../i18n/react.js';
 
 /**
- * A freshly issued recovery key, shown the one time it exists anywhere.
+ * A freshly issued recovery key.
  *
- * Going on takes two of its groups typed back from what was saved: the key is
- * stored nowhere, so closing this without keeping it throws it away, and a
- * checkbox let people go on with a key they never kept — they found out the
- * day they forgot their password. There is deliberately no "skip": by the
- * time this shows, the key is already the account's, and an account whose key
- * nobody kept looks exactly like one that is safe.
+ * Saving it takes one clear action — downloading the sheet (or printing /
+ * sharing it on a phone) unlocks Continue at once; copying it or writing it on
+ * paper unlocks Continue with a single confirmation box. When `onDefer` is
+ * offered, the caller keeps the key sealed inside the vault until its owner
+ * saves it later.
  */
 export function RecoveryKeySheet({
   recoveryKey,
   onDone,
+  onDefer,
   wide = false,
   apart,
 }: {
   recoveryKey: string;
   onDone: () => void;
+  /** Optional "Save later" path when the key stays sealed inside the vault. */
+  onDefer?: () => void;
   /** Full-width actions, for a narrow card rather than a settings row. */
   wide?: boolean;
   /**
@@ -33,95 +35,75 @@ export function RecoveryKeySheet({
   apart?: 'password' | 'provider';
 }) {
   const t = useT();
-  const [asked, setAsked] = useState<[number, number] | null>(null);
-  const [typed, setTyped] = useState<[string, string]>(['', '']);
-  const [mismatch, setMismatch] = useState(false);
+  const [downloaded, setDownloaded] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [confirmed, setConfirmed] = useState(false);
 
   function downloadSheet() {
     void host().saveFile(
       'keyrook-recovery-key.txt',
       new Blob([recoveryKitDocument(recoveryKey)], { type: 'text/plain' }),
     );
+    setDownloaded(true);
+    setConfirmed(true);
   }
 
-  function showAgain() {
-    setAsked(null);
-    setTyped(['', '']);
-    setMismatch(false);
+  function printSheet() {
+    host().print();
+    setConfirmed(true);
   }
 
-  if (asked) {
-    return (
-      <form
-        className="flex flex-col gap-3"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const matches = asked.every((position, index) => groupMatches(recoveryKey, position, typed[index]!));
-          if (matches) onDone();
-          else setMismatch(true);
-        }}
-      >
-        <div>
-          <p className="text-[13px] font-medium">{t('sheet.checkHeading')}</p>
-          <p className="mt-0.5 text-[12.5px] leading-relaxed text-neutral-600 dark:text-neutral-400">
-            {t('sheet.checkLead')}
-          </p>
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          {asked.map((position, index) => (
-            <Field
-              key={position}
-              label={t('sheet.group', { position })}
-              data-group={position}
-              autoComplete="off"
-              spellCheck={false}
-              autoFocus={index === 0}
-              maxLength={6}
-              value={typed[index]}
-              onChange={(event) => {
-                const next: [string, string] = [...typed];
-                next[index] = event.target.value;
-                setTyped(next);
-                setMismatch(false);
-              }}
-              className="font-mono text-[14px] uppercase"
-            />
-          ))}
-        </div>
-        {mismatch && <Callout tone="danger">{t('sheet.mismatch')}</Callout>}
-        <div className={wide ? 'grid grid-cols-2 gap-2' : 'flex flex-wrap gap-2'}>
-          <Button type="submit" variant="primary" disabled={typed.some((value) => value.trim() === '')}>
-            {t('sheet.check')}
-          </Button>
-          <Button onClick={showAgain}>{t('sheet.showAgain')}</Button>
-        </div>
-      </form>
-    );
+  function copyKey() {
+    void host().copy(recoveryKey);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
   }
 
   return (
     // Printed alone: the stylesheet hides the rest of the page and the buttons.
     <div className="recovery-print flex flex-col gap-3">
-      <Callout tone="warning">
-        {t('sheet.once')}
-      </Callout>
       <code className="code-digits block rounded-xl bg-neutral-100 px-4 py-3.5 text-center text-[15px] font-semibold dark:bg-neutral-900">
         <KeyHalves recoveryKey={recoveryKey} />
       </code>
-      {apart && (
-        <Callout tone="warning">{apart === 'provider' ? t('sheet.apartProvider') : t('sheet.apart')}</Callout>
-      )}
       {/* Grown to fill the card, and wrapped rather than squeezed: in a long
           language three labels do not fit one row of a narrow card. */}
       <div className={wide ? 'flex flex-wrap gap-2 [&>*]:grow' : 'flex flex-wrap gap-2'}>
-        <Button onClick={downloadSheet}>{t('sheet.download')}</Button>
-        <Button onClick={() => host().print()}>{t('sheet.print')}</Button>
-        <Button onClick={() => void host().copy(recoveryKey)}>{t('sheet.copy')}</Button>
-      </div>
-      <div>
-        <Button variant="primary" className={wide ? 'w-full' : undefined} onClick={() => setAsked(pickGroups(recoveryKey))}>
-          {t('sheet.kept')}
+        <Button variant={downloaded ? 'secondary' : 'primary'} onClick={downloadSheet}>
+          {downloaded && <CheckIcon className="text-green-700 dark:text-green-300" />}
+          {downloaded ? t('sheet.downloaded') : t('sheet.download')}
         </Button>
+        <Button onClick={printSheet}>{t('sheet.print')}</Button>
+        <Button onClick={copyKey}>
+          {copied && <CheckIcon className="text-green-700 dark:text-green-300" />}
+          {copied ? t('row.copied') : t('sheet.copy')}
+        </Button>
+      </div>
+      <Callout tone="warning">
+        {apart === 'provider' ? t('sheet.apartProvider') : apart === 'password' ? t('sheet.apart') : t('sheet.once')}
+      </Callout>
+      <label className="flex cursor-pointer items-center gap-2.5 text-[13px] text-neutral-700 select-none dark:text-neutral-300">
+        <input
+          type="checkbox"
+          checked={confirmed}
+          onChange={(event) => setConfirmed(event.target.checked)}
+          className="h-4 w-4 rounded accent-brand-600"
+        />
+        <span>{t('sheet.kept')}</span>
+      </label>
+      <div className={wide ? 'flex flex-col gap-2' : 'flex flex-wrap items-center gap-2'}>
+        <Button
+          variant="primary"
+          className={wide ? 'w-full' : undefined}
+          disabled={!confirmed}
+          onClick={onDone}
+        >
+          {t('common.continue')}
+        </Button>
+        {onDefer && (
+          <Button variant="ghost" className={wide ? 'w-full' : undefined} onClick={onDefer}>
+            {t('sheet.saveLater')}
+          </Button>
+        )}
       </div>
     </div>
   );

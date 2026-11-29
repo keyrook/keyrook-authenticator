@@ -581,7 +581,7 @@ async function memberKeysSealedAgain(boxes: { orgId: string; box: OrgBox }[], ro
 export async function consoleStartOver(
   server: AccountServer,
   input: { email: string; code: string; newPassword?: string; deviceId: string; deviceName: string; kdf?: AccountKdfParams },
-): Promise<{ executesAt: number; recoveryKey: string }> {
+): Promise<{ executesAt: number; recoveryKey: string; immediate?: boolean }> {
   const begun = await beginStartOver(server.baseUrl, { email: input.email, code: input.code }, server.fetcher);
   const { accountId } = begun;
   let password: { kdf: AccountKdfParams; keys: AccountKeys } | null = null;
@@ -591,7 +591,7 @@ export async function consoleStartOver(
   }
   const root = await newAccountRoot();
   const sheet = generateRecoveryKey();
-  const { executesAt } = await startOver(
+  const { executesAt, immediate } = await startOver(
     server.baseUrl,
     {
       schedule: true,
@@ -613,7 +613,7 @@ export async function consoleStartOver(
     },
     server.fetcher,
   );
-  return { executesAt, recoveryKey: sheet };
+  return { executesAt, recoveryKey: sheet, ...(immediate ? { immediate } : {}) };
 }
 
 /**

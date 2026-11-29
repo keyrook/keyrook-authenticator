@@ -487,13 +487,9 @@ export const de: Dictionary = {
   'sheet.apart': 'Bewahren Sie ihn getrennt von Ihrer E-Mail auf und schicken Sie ihn sich nie per E-Mail: Mit diesem Schlüssel und Ihrer E-Mail-Adresse kann jemand ein neues Passwort setzen und Ihre Codes öffnen.',
   'sheet.apartProvider': 'Bewahren Sie ihn getrennt von dem Google- oder GitHub-Konto auf, mit dem Sie sich anmelden, und legen Sie ihn nie in dessen Postfach oder Cloud-Speicher ab: Mit diesem Schlüssel und diesem Konto kann jemand Ihre Codes öffnen.',
   'sheet.kept': 'Ich habe ihn gespeichert',
-  'sheet.checkHeading': 'Prüfen, ob Sie ihn gespeichert haben',
-  'sheet.checkLead': 'Geben Sie zwei Gruppen des Schlüssels aus Ihrer gespeicherten Kopie ein. Gruppen sind die Viererblöcke zwischen den Bindestrichen, von links gezählt.',
-  'sheet.group': 'Gruppe {position}',
-  'sheet.check': 'Prüfen',
-  'sheet.mismatch': 'Das steht nicht in Ihrem Schlüssel. Sehen Sie in Ihrer Kopie nach, oder lassen Sie den Schlüssel erneut anzeigen und speichern Sie ihn jetzt.',
-  'sheet.showAgain': 'Schlüssel erneut anzeigen',
   'sheet.download': 'Blatt herunterladen',
+  'sheet.downloaded': 'Heruntergeladen',
+  'sheet.saveLater': 'Später speichern',
   'sheet.copy': 'Kopieren',
 
   // --- Gruppen ------------------------------------------------------------------
@@ -811,6 +807,8 @@ export const de: Dictionary = {
   'kit.none': 'Noch kein Wiederherstellungsschlüssel',
   'kit.vaultOnly': 'Öffnet diesen Tresor, aber nicht Ihr Konto',
   'kit.issued': 'Ein Wiederherstellungsschlüssel wurde ausgestellt',
+  'kit.pendingBanner': 'Speichere deinen Wiederherstellungsschlüssel, damit du wieder auf dein Konto zugreifen kannst, falls dieses Gerät verloren geht oder du dein Passwort vergisst.',
+  'kit.saveKey': 'Wiederherstellungsschlüssel speichern',
   'kit.issueNew': 'Neuen ausstellen',
   'kit.create': 'Wiederherstellungsschlüssel erstellen',
   'kit.beforeSignIn':

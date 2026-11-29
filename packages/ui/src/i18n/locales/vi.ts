@@ -465,13 +465,9 @@ export const vi: Dictionary = {
   'sheet.apart': 'Hãy cất riêng, xa email của bạn, và đừng bao giờ tự gửi nó qua email: có khoá này và địa chỉ email của bạn, người khác có thể đặt mật khẩu mới và mở mã của bạn.',
   'sheet.apartProvider': 'Hãy cất riêng, xa tài khoản Google hoặc GitHub bạn dùng để đăng nhập, và đừng bao giờ để nó trong thư hay ổ lưu trữ của tài khoản đó: có khoá này và tài khoản đó, người khác có thể mở mã của bạn.',
   'sheet.kept': 'Tôi đã lưu',
-  'sheet.checkHeading': 'Kiểm tra xem bạn đã lưu chưa',
-  'sheet.checkLead': 'Gõ hai nhóm của khoá theo bản bạn đã lưu. Nhóm là các khối bốn ký tự nằm giữa dấu gạch, đếm từ trái sang.',
-  'sheet.group': 'Nhóm {position}',
-  'sheet.check': 'Kiểm tra',
-  'sheet.mismatch': 'Khoá của bạn không ghi như vậy. Hãy xem lại bản đã lưu, hoặc hiện lại khoá và lưu ngay bây giờ.',
-  'sheet.showAgain': 'Hiện lại khoá',
   'sheet.download': 'Tải tờ khoá về',
+  'sheet.downloaded': 'Đã tải xuống',
+  'sheet.saveLater': 'Lưu sau',
   'sheet.copy': 'Sao chép',
 
   // --- Nhóm ---------------------------------------------------------------------
@@ -781,6 +777,8 @@ export const vi: Dictionary = {
   'kit.none': 'Chưa có khoá khôi phục',
   'kit.vaultOnly': 'Mở được kho này, nhưng không mở được tài khoản',
   'kit.issued': 'Đã tạo khoá khôi phục',
+  'kit.pendingBanner': 'Hãy lưu khoá khôi phục để bạn luôn mở lại được tài khoản nếu mất thiết bị này hoặc quên mật khẩu.',
+  'kit.saveKey': 'Lưu khoá khôi phục',
   'kit.issueNew': 'Tạo khoá mới',
   'kit.create': 'Tạo khoá khôi phục',
   'kit.beforeSignIn':

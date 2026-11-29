@@ -484,13 +484,9 @@ export const fr: Dictionary = {
   'sheet.apart': 'Gardez-la à l’écart de votre messagerie et ne vous l’envoyez jamais par e-mail : avec cette clé et votre adresse e-mail, quelqu’un peut définir un nouveau mot de passe et ouvrir vos codes.',
   'sheet.apartProvider': 'Gardez-la à l’écart du compte Google ou GitHub avec lequel vous vous connectez, et ne la rangez jamais dans la messagerie ou le stockage de ce compte : avec cette clé et ce compte, quelqu’un peut ouvrir vos codes.',
   'sheet.kept': 'Je l’ai enregistrée',
-  'sheet.checkHeading': 'Vérifiez que vous l’avez enregistrée',
-  'sheet.checkLead': 'Saisissez deux groupes de la clé d’après ce que vous avez enregistré. Les groupes sont les blocs de quatre entre les tirets, comptés depuis la gauche.',
-  'sheet.group': 'Groupe {position}',
-  'sheet.check': 'Vérifier',
-  'sheet.mismatch': 'Ce n’est pas ce qu’indique votre clé. Regardez à nouveau ce que vous avez enregistré, ou affichez de nouveau la clé et enregistrez-la maintenant.',
-  'sheet.showAgain': 'Afficher de nouveau la clé',
   'sheet.download': 'Télécharger la feuille',
+  'sheet.downloaded': 'Téléchargé',
+  'sheet.saveLater': 'Enregistrer plus tard',
   'sheet.copy': 'Copier',
 
   // --- Groupes ------------------------------------------------------------------
@@ -808,6 +804,8 @@ export const fr: Dictionary = {
   'kit.none': 'Pas encore de clé de récupération',
   'kit.vaultOnly': 'Ouvre ce coffre, mais pas votre compte',
   'kit.issued': 'Une clé de récupération a été créée',
+  'kit.pendingBanner': 'Enregistrez votre clé de récupération pour pouvoir retrouver votre compte si cet appareil est perdu ou si vous oubliez votre mot de passe.',
+  'kit.saveKey': 'Enregistrer la clé de récupération',
   'kit.issueNew': 'En créer une nouvelle',
   'kit.create': 'Créer une clé de récupération',
   'kit.beforeSignIn':

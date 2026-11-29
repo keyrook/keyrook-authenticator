@@ -486,13 +486,9 @@ export const nl: Dictionary = {
   'sheet.apart': 'Bewaar hem apart van je e-mail en mail hem nooit naar jezelf: met deze sleutel en je e-mailadres kan iemand een nieuw wachtwoord instellen en je codes openen.',
   'sheet.apartProvider': 'Bewaar hem apart van het Google- of GitHub-account waarmee je inlogt, en zet hem nooit in de mail of opslag van dat account: met deze sleutel en dat account kan iemand je codes openen.',
   'sheet.kept': 'Ik heb hem bewaard',
-  'sheet.checkHeading': 'Controleer of je hem hebt bewaard',
-  'sheet.checkLead': 'Typ twee groepen van de sleutel over uit wat je hebt bewaard. Groepen zijn de blokken van vier tussen de streepjes, van links geteld.',
-  'sheet.group': 'Groep {position}',
-  'sheet.check': 'Controleren',
-  'sheet.mismatch': 'Dat staat niet in je sleutel. Kijk nog eens naar wat je hebt bewaard, of toon de sleutel opnieuw en bewaar hem nu.',
-  'sheet.showAgain': 'Sleutel opnieuw tonen',
   'sheet.download': 'Blad downloaden',
+  'sheet.downloaded': 'Gedownload',
+  'sheet.saveLater': 'Later opslaan',
   'sheet.copy': 'Kopiëren',
 
   // --- Groepen ------------------------------------------------------------------
@@ -810,6 +806,8 @@ export const nl: Dictionary = {
   'kit.none': 'Nog geen herstelsleutel',
   'kit.vaultOnly': 'Opent deze kluis, maar niet je account',
   'kit.issued': 'Er is een herstelsleutel gemaakt',
+  'kit.pendingBanner': 'Bewaar je herstelsleutel zodat je weer bij je account kunt als je dit apparaat kwijtraakt of je wachtwoord vergeet.',
+  'kit.saveKey': 'Herstelsleutel opslaan',
   'kit.issueNew': 'Een nieuwe maken',
   'kit.create': 'Herstelsleutel maken',
   'kit.beforeSignIn':

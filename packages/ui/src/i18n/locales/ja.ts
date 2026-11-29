@@ -474,13 +474,9 @@ export const ja: Dictionary = {
   'sheet.apart': 'メールとは別の場所に保管し、自分宛てにメールで送らないでください。このキーとメールアドレスがあれば、誰かが新しいパスワードを設定してコードを開けてしまいます。',
   'sheet.apartProvider': 'サインインに使う Google または GitHub アカウントとは別の場所に保管し、そのアカウントのメールやドライブには置かないでください。このキーとそのアカウントがあれば、誰かがコードを開けてしまいます。',
   'sheet.kept': '保存しました',
-  'sheet.checkHeading': '保存できたか確認',
-  'sheet.checkLead': '保存したものを見て、キーのグループを2つ入力してください。グループとはハイフンで区切られた4文字のまとまりで、左から数えます。',
-  'sheet.group': 'グループ {position}',
-  'sheet.check': '確認',
-  'sheet.mismatch': 'キーの内容と一致しません。保存したものをもう一度見るか、キーを再表示して今すぐ保存してください。',
-  'sheet.showAgain': 'キーを再表示',
   'sheet.download': 'シートをダウンロード',
+  'sheet.downloaded': 'ダウンロード済み',
+  'sheet.saveLater': 'あとで保存',
   'sheet.copy': 'コピー',
 
   // --- グループ -----------------------------------------------------------------
@@ -789,6 +785,8 @@ export const ja: Dictionary = {
   'kit.none': '回復キーはまだありません',
   'kit.vaultOnly': 'この保管庫は開けますが、アカウントは開けません',
   'kit.issued': '回復キーを発行済みです',
+  'kit.pendingBanner': 'この端末を紛失したりパスワードを忘れたりしたときにアカウントへ戻れるよう、リカバリーキーを保存しておきましょう。',
+  'kit.saveKey': 'リカバリーキーを保存',
   'kit.issueNew': '新しく発行',
   'kit.create': '回復キーを作成',
   'kit.beforeSignIn':

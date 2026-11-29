@@ -278,6 +278,13 @@ export interface SyncState {
    */
   recoveryAt?: number;
   /**
+   * A freshly issued recovery key kept sealed inside the encrypted vault until
+   * its owner confirms they saved it, so signing up with an empty vault does
+   * not trap them before adding their first code. Never synced to the server,
+   * and cleared as soon as the key is saved or replaced.
+   */
+  pendingRecoveryKey?: string;
+  /**
    * The server's history this device is in step with. Absent until the first
    * sync. A different value means the server was restored from a backup.
    */

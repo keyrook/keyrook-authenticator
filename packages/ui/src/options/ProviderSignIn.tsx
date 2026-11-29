@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { isWellFormedRecoveryKey, type PairingSummary, type SignInProvider } from '@authx/core';
+import { accountPasswordProblem, isWellFormedRecoveryKey, type PairingSummary, type SignInProvider } from '@authx/core';
 import {
   send,
   type PairingPoll,
@@ -195,17 +195,24 @@ export function OrDivider({ children }: { children: string }) {
 export function ProviderNewAccount({
   provider,
   email,
+  protectionMode,
   onCreated,
   onCancel,
 }: {
   provider: SignInProvider;
   email: string;
+  protectionMode: 'device' | 'passphrase';
   onCreated: (recoveryKey: string) => void;
   onCancel: () => void;
 }) {
   const t = useT();
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
   const { busy, error, run } = useSubmit();
   const name = providerLabel(provider);
+  const choosing = protectionMode === 'device';
+  const tooWeak = choosing && password.length > 0 && accountPasswordProblem(password) !== null;
+  const ready = password.length >= 8 && (!choosing || (!tooWeak && password === confirm));
 
   return (
     <FormShell
@@ -216,38 +223,53 @@ export function ProviderNewAccount({
         { provider: name, email },
         { b: (chunk) => <span className="font-medium text-neutral-700 dark:text-neutral-200">{chunk}</span> },
       )}
-      onSubmit={() =>
+      onSubmit={() => {
+        if (!ready) return;
         void run(async () => {
-          const { recoveryKey } = await send({ type: 'provider/create' });
+          const { recoveryKey } = await send({ type: 'provider/create', password });
           onCreated(recoveryKey!);
-        })
-      }
+        });
+      }}
     >
-      <ul className="flex flex-col gap-3 text-[13px] leading-snug text-neutral-700 dark:text-neutral-300">
-        <li className="flex gap-2.5">
-          <span className="mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full bg-brand-500" />
-          <span>
-            {t('provider.point1', { provider: name })}
-          </span>
-        </li>
-        <li className="flex gap-2.5">
-          <span className="mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full bg-brand-500" />
-          <span>
-            {t('provider.point2', { provider: name })}
-          </span>
-        </li>
-        <li className="flex gap-2.5">
-          <span className="mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full bg-brand-500" />
-          <span>
-            {t('provider.point3', { provider: name })}
-          </span>
-        </li>
-      </ul>
+      <p className="text-[13px] leading-relaxed text-neutral-600 dark:text-neutral-400">
+        {choosing ? t('create.choosing') : t('create.sharing')}
+      </p>
+
+      <div className="flex flex-col gap-4">
+        {choosing ? (
+          <>
+            <PasswordField
+              label={t('create.password')}
+              value={password}
+              onChange={setPassword}
+              autoComplete="new-password"
+              autoFocus
+              meter
+              hint={tooWeak ? t('protect.hint12') : undefined}
+            />
+            <PasswordField
+              label={t('setup.passwordStep.confirm')}
+              value={confirm}
+              onChange={setConfirm}
+              autoComplete="new-password"
+              error={confirm && confirm !== password ? t('common.passwordsDiffer') : null}
+            />
+          </>
+        ) : (
+          <PasswordField
+            label={t('create.master')}
+            value={password}
+            onChange={setPassword}
+            autoComplete="current-password"
+            autoFocus
+          />
+        )}
+      </div>
 
       {error && <Callout tone="danger">{error}</Callout>}
 
       <div className="flex flex-col gap-3">
-        <Button type="submit" variant="primary" className="w-full" disabled={busy}>
+        <Button type="submit" variant="primary" className="w-full" disabled={!ready || busy}>
           {busy ? <Spinner /> : null} {t('create.submit')}
         </Button>
         <Footnote>
@@ -299,6 +321,7 @@ export function JoinAccount({
   provider,
   email,
   byPasskey = false,
+  otherDevices,
   protectionMode,
   asked: askedBefore,
   onJoined,
@@ -309,6 +332,8 @@ export function JoinAccount({
   email: string;
   /** A passkey signed in and opened nothing here: said first, so the page reads why it is asked. */
   byPasskey?: boolean;
+  /** Other live Authenticator sessions on this account; 0 skips blind pairing wait. */
+  otherDevices?: number;
   protectionMode: 'device' | 'passphrase';
   /** Already asked, before this page was opened. */
   asked: boolean;
@@ -317,13 +342,14 @@ export function JoinAccount({
 }) {
   const t = useT();
   const locks = protectionMode === 'passphrase';
+  const canPair = otherDevices !== 0;
   const [password, setPassword] = useState('');
   // A vault with a master password needs it before asking: it is what takes
   // the account's key when it arrives, and the key arrives only once.
-  const [asked, setAsked] = useState(askedBefore && !locks);
+  const [asked, setAsked] = useState(canPair && askedBefore && !locks);
   const [progress, setProgress] = useState<Exclude<PairingPoll, { state: 'joined' }>>({ state: 'waiting' });
   const [failure, setFailure] = useState<string | null>(null);
-  const [useKey, setUseKey] = useState(false);
+  const [useKey, setUseKey] = useState(!canPair);
   const asking = useSubmit();
   // Held in a ref so a parent re-rendering does not restart the polling.
   const joined = useRef(onJoined);
@@ -337,9 +363,9 @@ export function JoinAccount({
       setAsked(true);
     });
 
-  // A device-key vault has nothing to type: ask straight away. Once, on
-  // arrival — `ask` is a new function every render.
-  const askOnArrival = useRef(!locks && !askedBefore);
+  // A device-key vault has nothing to type: ask straight away when another
+  // device is actually signed in. Once, on arrival.
+  const askOnArrival = useRef(canPair && !locks && !askedBefore);
   useEffect(() => {
     if (!askOnArrival.current) return;
     askOnArrival.current = false;
@@ -384,7 +410,7 @@ export function JoinAccount({
       <JoinWithRecoveryKey
         locks={locks}
         knownPassword={asked ? password : ''}
-        onBack={() => setUseKey(false)}
+        onBack={canPair ? () => setUseKey(false) : () => void cancel()}
         onJoined={onJoined}
       />
     );
@@ -531,6 +557,17 @@ function JoinWithRecoveryKey({
       <Button type="submit" variant="primary" className="w-full" disabled={!ready || busy}>
         {busy ? <Spinner /> : null} {t('joinKey.submit')}
       </Button>
+      <Footnote>
+        <a
+          href={accountPageUrl('startover')}
+          target="_blank"
+          rel="noreferrer"
+          onClick={() => void send({ type: 'provider/cancel' }).catch(() => undefined)}
+          className="font-medium text-brand-600 hover:underline dark:text-brand-400"
+        >
+          {t('unrecoverable.startOver')}
+        </a>
+      </Footnote>
     </FormShell>
   );
 }

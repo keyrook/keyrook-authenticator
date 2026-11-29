@@ -35,6 +35,6 @@
 /* The film, played from this folder, framed as the windows are. */
 .tour {
   display: block; width: 100%; height: auto; max-width: 64rem; margin: 0 auto; background: var(--kr-neutral-950);
-  border: var(--kr-line-pen) solid var(--frame); border-radius: var(--kr-space-4); box-shadow: var(--kr-shadow-floating);
+  border: 1px solid var(--frame); border-radius: var(--kr-space-4); box-shadow: var(--kr-shadow-floating);
 }
 .tour-note { margin-top: var(--kr-space-5); text-align: center; color: var(--kr-text-muted); }

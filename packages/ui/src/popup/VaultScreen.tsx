@@ -33,7 +33,7 @@ import { SignInSheet } from './SignInSheet.js';
 import { FILL_COMMAND } from '../lib/commands.js';
 import { Keys, useShortcuts } from '../components/shortcuts.js';
 import { loadRating, recordUse, shouldAsk, updateRating } from '../lib/rating.js';
-import { ACCOUNT_FRAGMENT, SCAN_FRAGMENT } from '../lib/deep-link.js';
+import { ACCOUNT_FRAGMENT, SAVE_KEY_FRAGMENT, SCAN_FRAGMENT } from '../lib/deep-link.js';
 import { host } from '../host.js';
 import { SourceLink } from '../components/SourceLink.js';
 import { errorText } from '../i18n/error-text.js';
@@ -295,6 +295,21 @@ export function VaultScreen({
       {syncedAs && (
         <div className="mb-2 px-1 empty:hidden app:px-4">
           <StartOverWaiting />
+        </div>
+      )}
+
+      {syncedAs && !selectedShared && personalLive.length > 0 && data.sync.pendingRecoveryKey && (
+        <div className="mb-2 px-1 app:px-4">
+          <Callout tone="warning">
+            <p>{t('kit.pendingBanner')}</p>
+            <button
+              type="button"
+              onClick={() => void host().openSettings(SAVE_KEY_FRAGMENT)}
+              className="mt-1.5 font-medium underline underline-offset-2"
+            >
+              {t('kit.saveKey')}
+            </button>
+          </Callout>
         </div>
       )}
 

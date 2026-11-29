@@ -543,6 +543,14 @@ describe('English that comes from elsewhere', () => {
     'Three requests were denied. Resume this machine in Passhold.',
     'Turn agents on in Passhold first.',
     'What a start over put aside can only be read.',
+    // Passhold Send and Inbox messages (never shown by Keyrook Authenticator).
+    'Free accounts allow Sends up to 7 days.',
+    'Free accounts allow up to 12 opens per Send.',
+    'Sending files is part of Premium.',
+    'That inbox entry already exists.',
+    'The inbox is full. Accept or dismiss waiting items in Passhold first.',
+    'You have reached the active Send limit for your plan.',
+    'The server returned an inbox receipt for another entry.',
   ]);
 
   // In the core, anything thrown. The server's sentences come from its kit,

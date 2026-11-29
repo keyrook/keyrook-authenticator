@@ -474,13 +474,9 @@ export const ko: Dictionary = {
   'sheet.apart': '이메일과 떨어진 곳에 보관하고, 절대 자신에게 이메일로 보내지 마세요. 이 키와 이메일 주소가 있으면 누군가 새 비밀번호를 설정하고 코드를 열 수 있습니다.',
   'sheet.apartProvider': '로그인에 쓰는 Google 또는 GitHub 계정과 떨어진 곳에 보관하고, 그 계정의 메일이나 드라이브에 절대 두지 마세요. 이 키와 그 계정이 있으면 누군가 코드를 열 수 있습니다.',
   'sheet.kept': '저장했습니다',
-  'sheet.checkHeading': '저장했는지 확인하기',
-  'sheet.checkLead': '저장한 내용을 보고 키의 두 그룹을 입력하세요. 그룹은 하이픈 사이의 네 글자 묶음이며 왼쪽부터 셉니다.',
-  'sheet.group': '{position}번째 그룹',
-  'sheet.check': '확인',
-  'sheet.mismatch': '키에 적힌 내용과 다릅니다. 저장한 내용을 다시 보거나, 키를 다시 표시해 지금 저장하세요.',
-  'sheet.showAgain': '키 다시 보기',
   'sheet.download': '시트 다운로드',
+  'sheet.downloaded': '다운로드됨',
+  'sheet.saveLater': '나중에 저장',
   'sheet.copy': '복사',
 
   // --- 그룹 ---------------------------------------------------------------------
@@ -789,6 +785,8 @@ export const ko: Dictionary = {
   'kit.none': '아직 복구 키가 없습니다',
   'kit.vaultOnly': '이 보관함은 열지만 계정은 열지 못합니다',
   'kit.issued': '복구 키를 발급했습니다',
+  'kit.pendingBanner': '이 기기를 분실하거나 비밀번호를 잊어버렸을 때 계정으로 돌아갈 수 있도록 복구 키를 저장해 두세요.',
+  'kit.saveKey': '복구 키 저장',
   'kit.issueNew': '새로 발급',
   'kit.create': '복구 키 만들기',
   'kit.beforeSignIn':

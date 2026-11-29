@@ -490,13 +490,9 @@ export const en = {
   'sheet.apart': 'Keep it apart from your email, and never email it to yourself: with this key and your email address, someone can set a new password and open your codes.',
   'sheet.apartProvider': 'Keep it apart from the Google or GitHub account you sign in with, and never keep it in that account’s mail or drive: with this key and that account, someone can open your codes.',
   'sheet.kept': 'I have saved it',
-  'sheet.checkHeading': 'Check that you saved it',
-  'sheet.checkLead': 'Type two groups of the key from what you saved. Groups are the blocks of four between the dashes, counted from the left.',
-  'sheet.group': 'Group {position}',
-  'sheet.check': 'Check',
-  'sheet.mismatch': 'That is not what your key says. Look again at what you saved, or show the key again and save it now.',
-  'sheet.showAgain': 'Show the key again',
   'sheet.download': 'Download the sheet',
+  'sheet.downloaded': 'Downloaded',
+  'sheet.saveLater': 'Save later',
   'sheet.copy': 'Copy',
 
   // --- Groups --------------------------------------------------------------------
@@ -815,6 +811,8 @@ export const en = {
   'kit.none': 'No recovery key yet',
   'kit.vaultOnly': 'Opens this vault, but not your account',
   'kit.issued': 'A recovery key has been issued',
+  'kit.pendingBanner': 'Save your recovery key so you can get back into your account if this device is lost or you forget your password.',
+  'kit.saveKey': 'Save recovery key',
   'kit.issueNew': 'Issue a new one',
   'kit.create': 'Create a recovery key',
   'kit.beforeSignIn':

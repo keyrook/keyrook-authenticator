@@ -473,13 +473,9 @@ export const zhTW: Dictionary = {
   'sheet.apart': '請把它和你的電子郵件分開保存，也絕對不要寄給自己：有了這組金鑰和你的電子郵件地址，別人就能設定新密碼並打開你的驗證碼。',
   'sheet.apartProvider': '請把它和你登入用的 Google 或 GitHub 帳號分開保存，也絕對不要放在該帳號的郵件或雲端硬碟中：有了這組金鑰和該帳號，別人就能打開你的驗證碼。',
   'sheet.kept': '我已保存',
-  'sheet.checkHeading': '確認你已保存',
-  'sheet.checkLead': '根據你保存的內容，輸入金鑰中的兩組。組是破折號之間的四個字元一塊，從左邊數起。',
-  'sheet.group': '第 {position} 組',
-  'sheet.check': '檢查',
-  'sheet.mismatch': '你的金鑰上寫的不是這個。請再看看你保存的內容，或重新顯示金鑰並立即保存。',
-  'sheet.showAgain': '重新顯示金鑰',
   'sheet.download': '下載金鑰紙本',
+  'sheet.downloaded': '已下載',
+  'sheet.saveLater': '稍後儲存',
   'sheet.copy': '複製',
 
   // --- 群組 ---------------------------------------------------------------------
@@ -788,6 +784,8 @@ export const zhTW: Dictionary = {
   'kit.none': '還沒有復原金鑰',
   'kit.vaultOnly': '能開啟這個保管庫，但無法開啟你的帳號',
   'kit.issued': '已建立復原金鑰',
+  'kit.pendingBanner': '請儲存復原金鑰，以便在此裝置遺失或忘記密碼時重新登入你的帳戶。',
+  'kit.saveKey': '儲存復原金鑰',
   'kit.issueNew': '重新建立一把',
   'kit.create': '建立復原金鑰',
   'kit.beforeSignIn':

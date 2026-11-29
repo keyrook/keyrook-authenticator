@@ -122,6 +122,8 @@ export type Request =
    */
   | { type: 'vault/createRecoveryKit'; password?: string; secondStep?: OwnerSecondStep }
   | { type: 'vault/removeRecoveryKit'; password?: string; secondStep?: OwnerSecondStep }
+  /** Clears a pending recovery key from the sealed vault once its owner has saved it. */
+  | { type: 'vault/confirmRecoveryKey' }
   /**
    * The way back in when the password is gone. Re-protection happens in the
    * same call: there must be no moment where the vault is open but still locked
@@ -168,9 +170,11 @@ export type Request =
   | { type: 'account/passkeySignIn'; touch: PasskeyTouchSent }
   /**
    * Join an account whose password is forgotten, with its recovery key. The
-   * password given becomes the account's, and this vault's.
+   * password given becomes the account's, and this vault's. Rooted accounts
+   * ask for the six-digit code emailed to the address on the first call and
+   * finish once it is sent back as `code`.
    */
-  | { type: 'account/recover'; email: string; recoveryKey: string; password: string }
+  | { type: 'account/recover'; email: string; recoveryKey: string; password: string; code?: string }
   /** A new account password; also this vault's, if it locks with one. */
   | { type: 'account/changePassword'; currentPassword: string; nextPassword: string }
   | { type: 'account/signOut' }
@@ -179,6 +183,12 @@ export type Request =
   /** What the account kept from before it started over, for this app. */
   | { type: 'account/archives' }
   | { type: 'account/confirmRecoveryKey'; recoveryKey: string }
+  /**
+   * Rotates a rooted provider account's root from this signed-in device (via
+   * provider reauth), issuing a new recovery key and optionally setting a
+   * master password so every device and app can open the account with it.
+   */
+  | { type: 'account/rotateRoot'; newPassword?: string; secondStep?: OwnerSecondStep }
   /**
    * A start over asked for with the account's email alone, still waiting its
    * week; null when none is. Asked of the server at most hourly, unless
@@ -221,8 +231,8 @@ export type Request =
    * one to join.
    */
   | { type: 'provider/start'; provider: SignInProvider }
-  /** Creates the account a provider sign-in found missing, and its recovery key. */
-  | { type: 'provider/create' }
+  /** Creates the account a provider sign-in found missing, its root, and its recovery key. */
+  | { type: 'provider/create'; password?: string }
   | { type: 'provider/cancel' }
   /** Finishes the Google or GitHub sign-in waiting at its second step. */
   | { type: 'provider/secondStep'; answer: SecondStepAnswer }
@@ -306,6 +316,8 @@ export interface ProviderPending {
   passkeys?: boolean;
   /** Joining because a passkey signed in and opened nothing here. */
   byPasskey?: boolean;
+  /** Other live sessions of Keyrook Authenticator on this account; 0 means no other device can approve. */
+  otherDevices?: number;
 }
 
 /**
@@ -317,6 +329,7 @@ export interface PasskeyToJoin {
   kind: 'join';
   email: string;
   provider?: SignInProvider | undefined;
+  otherDevices?: number;
 }
 
 /** How this server signs people in besides a password, and how it hands a sign-in back. */
@@ -364,7 +377,8 @@ export interface ProviderToPassword {
 }
 
 export type ProviderStartResult =
-  | { kind: 'new' | 'join'; email: string }
+  | { kind: 'new'; email: string }
+  | { kind: 'join'; email: string; otherDevices?: number }
   | ({ kind: 'signedIn' } & SignInResult)
   | ProviderToPassword
   /** The account asks for a second step; `provider/secondStep` finishes it. */
@@ -420,7 +434,7 @@ export type ResponseFor<R extends Request> = R extends { type: `provider/${strin
   ? PairingResponseFor<R>
   : R extends { type: 'vault/status' }
   ? VaultStatus
-  : R extends { type: 'vault/createRecoveryKit' }
+  : R extends { type: 'vault/createRecoveryKit' } | { type: 'account/rotateRoot' }
     ? { recoveryKey: string }
     : R extends { type: 'account/sync' }
       ? SyncSummary
@@ -431,7 +445,7 @@ export type ResponseFor<R extends Request> = R extends { type: `provider/${strin
       : R extends { type: 'account/passkeySignIn' }
         ? SignInResult | PasskeyToJoin
       : R extends { type: 'account/recover' }
-        ? SignInResult
+        ? SignInResult | { needCode: true }
       : R extends { type: 'account/secondStepChallenge' }
         ? PasskeySignInOptions
       : R extends { type: 'account/passkeyChallenge' }

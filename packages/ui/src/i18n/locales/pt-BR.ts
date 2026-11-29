@@ -478,13 +478,9 @@ export const ptBR: Dictionary = {
   'sheet.apart': 'Guarde-a longe do seu e-mail e nunca a envie para si mesmo por e-mail: com esta chave e seu endereço de e-mail, alguém pode definir uma nova senha e abrir seus códigos.',
   'sheet.apartProvider': 'Guarde-a longe da conta Google ou GitHub com que você entra, e nunca a deixe no e-mail ou no drive dessa conta: com esta chave e essa conta, alguém pode abrir seus códigos.',
   'sheet.kept': 'Já guardei',
-  'sheet.checkHeading': 'Confira que você guardou',
-  'sheet.checkLead': 'Digite dois grupos da chave a partir do que você guardou. Grupos são os blocos de quatro entre os traços, contados da esquerda.',
-  'sheet.group': 'Grupo {position}',
-  'sheet.check': 'Conferir',
-  'sheet.mismatch': 'Não é isso que sua chave diz. Olhe de novo o que você guardou, ou mostre a chave outra vez e guarde-a agora.',
-  'sheet.showAgain': 'Mostrar a chave outra vez',
   'sheet.download': 'Baixar a folha',
+  'sheet.downloaded': 'Baixado',
+  'sheet.saveLater': 'Salvar depois',
   'sheet.copy': 'Copiar',
 
   // --- Grupos -------------------------------------------------------------------
@@ -802,6 +798,8 @@ export const ptBR: Dictionary = {
   'kit.none': 'Nenhuma chave de recuperação ainda',
   'kit.vaultOnly': 'Abre este cofre, mas não sua conta',
   'kit.issued': 'Uma chave de recuperação foi emitida',
+  'kit.pendingBanner': 'Salve sua chave de recuperação para poder voltar à sua conta se perder este dispositivo ou esquecer sua senha.',
+  'kit.saveKey': 'Salvar chave de recuperação',
   'kit.issueNew': 'Emitir uma nova',
   'kit.create': 'Criar uma chave de recuperação',
   'kit.beforeSignIn':

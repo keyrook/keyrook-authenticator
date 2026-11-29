@@ -23,12 +23,14 @@ import {
   deleteFamilyItem,
   deleteGroup,
   deleteItem,
+  deriveRecoveryAuthHash,
   deviceKeyring,
   dismissFamilyLeft,
   exportDataKey,
   findFamilyVault,
   importDataKey,
   isValidBase32,
+  keepOlderAuthenticatorWorking,
   keyringForFile,
   moveGroup,
   moveItemToFamily,
@@ -38,6 +40,8 @@ import {
   hasRecoveryKit,
   readPayload,
   removeRecoveryKit,
+  replaceAccountRoot,
+  replaceRecoveryKey,
   restoreFamilyItem,
   restoreItem,
   rewrapVault,
@@ -72,14 +76,18 @@ import {
   bringBack,
   cancelStartOver,
   confirmRecoveryKey,
+  keyStateOf,
   keptArchives,
   movedAddress,
+  productKeyOf,
   replaceAccountKey,
   replacementDue,
   startOverWaiting,
 } from './keys.js';
 import {
   accountAuthHash,
+  accountKeysFor,
+  adapter,
   assertKitIsAccounts,
   changeAccountPassword,
   deleteAccount,
@@ -98,6 +106,8 @@ import {
   recoverAccount,
   revokeDevice,
   runSync,
+  SECOND_STEP_MISSING,
+  SECOND_STEP_WRONG,
   signIn,
   signOut,
   signUp,
@@ -361,10 +371,14 @@ function unlockedStatus(unlocked: UnlockedVault): VaultStatus {
     data,
     protection: file.protection.mode,
     hasRecovery: hasRecoveryKit(file),
-    // The kit on this device is the account's exactly when it is the last one
-    // this device published or adopted.
+    // The kit on this device is the account's when the root's sheet was
+    // verified here (rooted accounts), or on legacy rootless accounts when
+    // the local kit matches the last one published or adopted.
     accountRecovery:
-      isSignedIn(data) && file.recovery !== null && file.recovery.createdAt === data.sync.recoveryAt,
+      isSignedIn(data) &&
+      (data.account.keys !== undefined
+        ? data.account.keys.sheetVerifiedAt !== null
+        : file.recovery !== null && file.recovery.createdAt === data.sync.recoveryAt),
     passkeys: {
       platform: passkeyUnlockOf(file, 'platform') !== null,
       securityKey: passkeyUnlockOf(file, 'securityKey') !== null,
@@ -642,6 +656,9 @@ async function providerStarted(step: (unlocked: UnlockedVault) => Promise<Provid
   broadcastChange();
   if (outcome.kind === 'secondStep') return { kind: 'secondStep', passkeys: outcome.passkeys };
   if (outcome.kind === 'password') return outcome;
+  if (outcome.kind === 'join') {
+    return { kind: 'join', email: outcome.email, ...(outcome.otherDevices !== undefined ? { otherDevices: outcome.otherDevices } : {}) };
+  }
   return { kind: outcome.kind, email: outcome.email };
 }
 
@@ -684,7 +701,16 @@ async function changeAccountKit(
 
   await publishRecovery(unlocked.dataKey, proof, file.recovery, recoveryKey, issuedAt, await ownerSecondStep(secondStep));
 
-  const data = { ...unlocked.data, sync: { ...unlocked.data.sync, recoveryAt: issuedAt } };
+  const { pendingRecoveryKey: _drop, ...baseSync } = unlocked.data.sync;
+  void _drop;
+  const data = {
+    ...unlocked.data,
+    sync: {
+      ...baseSync,
+      recoveryAt: issuedAt,
+      ...(recoveryKey ? { pendingRecoveryKey: recoveryKey } : {}),
+    },
+  };
   const sealed = await sealVault(file, unlocked.dataKey, data);
   await saveVaultFile(sealed);
   keep({ ...unlocked, file: sealed, data });
@@ -953,9 +979,60 @@ async function answer(request: VaultRequest): Promise<unknown> {
         if (!unlocked) fail('error.vaultLocked');
 
         // Signed in, the kit is the account's: the server gets it first, and
-        // if it cannot, no key is shown that would only half work. It takes the
-        // account password — a kit is a way to reset the account.
+        // if it cannot, no key is shown that would only half work.
         if (isSignedIn(unlocked.data)) {
+          if (unlocked.data.account.keys) {
+            const secondStep = await ownerSecondStep(request.secondStep);
+            const { unlocked: synced } = await syncInTurn(unlocked);
+            const keysState = synced.data.account.keys!;
+            const issuedAt = Math.max(Date.now(), (synced.data.sync.recoveryAt ?? 0) + 1);
+            let nextProductKey: ReturnType<typeof productKeyOf>;
+            let recoveryKey: string;
+            try {
+              if (hasAccountPassword(synced.data)) {
+                if (!request.password) fail('error.enterAccountPassword');
+                const { keys } = await accountKeysFor(synced.data.account.email, request.password);
+                const replaced = await replaceRecoveryKey(adapter(), {
+                  productKey: productKeyOf(keysState, synced.dataKey),
+                  with: { keys },
+                  ...(secondStep ? { secondStep } : {}),
+                });
+                nextProductKey = replaced.productKey;
+                recoveryKey = replaced.recoveryKey!;
+              } else {
+                if (!proof || !('reauth' in proof)) fail('error.providerHasNoPassword');
+                const replaced = await replaceAccountRoot(adapter(), {
+                  productKey: productKeyOf(keysState, synced.dataKey),
+                  method: 'provider',
+                  proof: { reauth: proof.reauth },
+                  ...(secondStep ? { secondStep } : {}),
+                });
+                nextProductKey = replaced.productKey;
+                recoveryKey = replaced.recoveryKey;
+              }
+            } catch (error) {
+              if (error instanceof DecryptionError) fail('error.accountPasswordWrong');
+              if (error instanceof SyncHttpError && error.code === 'forbidden') {
+                if (error.message === SECOND_STEP_MISSING) fail('error.secondStep.missing');
+                if (hasAccountPassword(synced.data) && error.message !== SECOND_STEP_WRONG) {
+                  fail('error.accountPasswordWrong');
+                }
+                throw new Error(error.message);
+              }
+              throw error;
+            }
+            const { pendingRecoveryKey: _drop, ...baseSync } = synced.data.sync;
+            void _drop;
+            const data = updateAccount(
+              { ...synced.data, sync: { ...baseSync, recoveryAt: issuedAt, pendingRecoveryKey: recoveryKey } },
+              { keys: keyStateOf(nextProductKey) },
+            );
+            const sealed = await sealVault(synced.file, synced.dataKey, data);
+            await saveVaultFile(sealed);
+            keep({ ...synced, file: sealed, data });
+            broadcastChange();
+            return { recoveryKey };
+          }
           const recoveryKey = await changeAccountKit(unlocked, proof!, request.secondStep, issueKit);
           return { recoveryKey: recoveryKey! };
         }
@@ -985,11 +1062,36 @@ async function answer(request: VaultRequest): Promise<unknown> {
         }
 
         const file = removeRecoveryKit(unlocked.file);
-        await saveVaultFile(file);
-        keep({ ...unlocked, file });
+        const { pendingRecoveryKey: _drop, ...sync } = unlocked.data.sync;
+        void _drop;
+        const data = unlocked.data.sync.pendingRecoveryKey ? { ...unlocked.data, sync } : unlocked.data;
+        const sealed = data !== unlocked.data ? await sealVault(file, unlocked.dataKey, data) : file;
+        await saveVaultFile(sealed);
+        keep({ ...unlocked, file: sealed, data });
         broadcastChange();
         return undefined;
       }));
+
+    case 'vault/confirmRecoveryKey':
+      return serial(async () => {
+        const unlocked = await getUnlocked();
+        if (!unlocked) fail('error.vaultLocked');
+        const pendingKey = unlocked.data.sync.pendingRecoveryKey;
+        if (!pendingKey) return undefined;
+        if (unlocked.data.account.keys) {
+          await adapter()
+            .recoveryChecked({ rootRecoveryAuthHash: await deriveRecoveryAuthHash(pendingKey) })
+            .catch(() => undefined);
+        }
+        const { pendingRecoveryKey: _drop, ...sync } = unlocked.data.sync;
+        void _drop;
+        const data = { ...unlocked.data, sync };
+        const file = await sealVault(unlocked.file, unlocked.dataKey, data);
+        await saveVaultFile(file);
+        keep({ ...unlocked, file, data });
+        broadcastChange();
+        return undefined;
+      });
 
     case 'vault/recover':
       return serial(async () => {
@@ -1067,23 +1169,12 @@ async function answer(request: VaultRequest): Promise<unknown> {
         const unlocked = await requireUnlocked();
         const result = await signUp(unlocked, request.email, request.password, request.code);
         await saveVaultFile(result.file);
-        const signedUp = { ...unlocked, file: result.file, data: result.data };
-        keep(signedUp);
+        keep({ ...unlocked, file: result.file, data: result.data });
         // Said now, not left to the first sync's save: if that sync fails,
         // every open page would otherwise still show a signed-out vault.
         broadcastChange();
         await scheduleSync();
-
-        // The recovery key belongs to the moment the account is made: the
-        // password was just typed, and an account without one is a forgotten
-        // password away from gone. A failure here costs the account nothing —
-        // Settings keeps asking until a key exists.
-        try {
-          // A new account has no second step yet.
-          recoveryKey = await changeAccountKit(signedUp, { authHash: result.authHash }, undefined, issueKit);
-        } catch {
-          recoveryKey = null;
-        }
+        recoveryKey = result.recoveryKey;
       });
       const first = await firstSync();
       return { status: await status(), recoveryKey, ...first };
@@ -1141,15 +1232,21 @@ async function answer(request: VaultRequest): Promise<unknown> {
         // Signed in, and waiting for the key as after Google or GitHub.
         broadcastChange();
         const pending = await pendingView();
-        return { kind: 'join', email: joining.email, ...(pending?.provider ? { provider: pending.provider } : {}) };
+        return {
+          kind: 'join',
+          email: joining.email,
+          ...(pending?.provider ? { provider: pending.provider } : {}),
+          ...(pending?.otherDevices !== undefined ? { otherDevices: pending.otherDevices } : {}),
+        };
       }
       return joinedResult();
     }
 
     case 'account/recover': {
-      await serial(async () => {
+      const outcome = await serial(async () => {
         const unlocked = await requireUnlocked();
-        const result = await recoverAccount(unlocked, request.email, request.recoveryKey, request.password);
+        const result = await recoverAccount(unlocked, request.email, request.recoveryKey, request.password, request.code);
+        if (result.kind === 'needCode') return result;
         await saveVaultFile(result.file);
         keep({ file: result.file, dataKey: result.dataKey, data: result.data });
         // As with joining: the data key changed, and a password-protected vault
@@ -1159,7 +1256,9 @@ async function answer(request: VaultRequest): Promise<unknown> {
         // every open page would otherwise still show a signed-out vault.
         broadcastChange();
         await scheduleSync();
+        return result;
       });
+      if (outcome.kind === 'needCode') return { needCode: true as const };
       const first = await firstSync();
       return { status: await status(), ...first };
     }
@@ -1259,7 +1358,7 @@ async function answer(request: VaultRequest): Promise<unknown> {
       const recoveryKey = await serial(async () => {
         const unlocked = await requireUnlocked();
         if (isSignedIn(unlocked.data)) fail('error.alreadySignedIn');
-        const result = await createProviderAccount(unlocked);
+        const result = await createProviderAccount(unlocked, request.password);
         await saveVaultFile(result.file);
         keep({ ...unlocked, file: result.file, data: result.data });
         // Said now, not left to the first sync's save: if that sync fails,
@@ -1337,6 +1436,59 @@ async function answer(request: VaultRequest): Promise<unknown> {
         mutateVault(async (unlocked) => {
           if (!isSignedIn(unlocked.data)) fail('error.notSignedIn');
           return { data: await confirmRecoveryKey(unlocked.data, unlocked.dataKey, request.recoveryKey), result: undefined };
+        }),
+      );
+
+    case 'account/rotateRoot':
+      return onOwnerProof(undefined, (proof) =>
+        serial(async () => {
+          const unlocked = await getUnlocked();
+          if (!unlocked) fail('error.vaultLocked');
+          if (!isSignedIn(unlocked.data)) fail('error.notSignedIn');
+          if (!unlocked.data.account.keys || unlocked.data.account.method !== 'provider') fail('error.kitOnAccountPage');
+          if (!proof || !('reauth' in proof)) fail('error.providerHasNoPassword');
+          if (request.newPassword !== undefined && accountPasswordProblem(request.newPassword)) {
+            fail('error.accountPasswordWeak');
+          }
+          const secondStep = await ownerSecondStep(request.secondStep);
+          let replaced: Awaited<ReturnType<typeof replaceAccountRoot>>;
+          try {
+            replaced = await replaceAccountRoot(adapter(), {
+              productKey: productKeyOf(unlocked.data.account.keys, unlocked.dataKey),
+              method: 'provider',
+              proof: {
+                reauth: proof.reauth,
+                ...(request.newPassword !== undefined ? { newPassword: request.newPassword } : {}),
+              },
+              ...(secondStep ? { secondStep } : {}),
+            });
+          } catch (error) {
+            if (error instanceof SyncHttpError && error.code === 'forbidden' && error.message === SECOND_STEP_MISSING) {
+              fail('error.secondStep.missing');
+            }
+            throw error;
+          }
+          if (replaced.password) {
+            await keepOlderAuthenticatorWorking(adapter(), { keys: replaced.password.keys, productKey: replaced.productKey }).catch(() => undefined);
+          }
+          const { pendingRecoveryKey: _drop, ...baseSync } = unlocked.data.sync;
+          void _drop;
+          const nextAccount = updateAccount(
+            { ...unlocked.data, sync: baseSync },
+            {
+              keys: keyStateOf(replaced.productKey),
+              ...(replaced.password ? { method: 'password' } : {}),
+            },
+          );
+          let file = unlocked.file;
+          if (request.newPassword !== undefined && file.protection.mode === 'passphrase') {
+            file = await rewrapVault(file, unlocked.dataKey, await passphraseKeyring(request.newPassword));
+          }
+          const sealed = await sealVault(file, unlocked.dataKey, nextAccount);
+          await saveVaultFile(sealed);
+          keep({ ...unlocked, file: sealed, data: nextAccount });
+          broadcastChange();
+          return { recoveryKey: replaced.recoveryKey };
         }),
       );
 
