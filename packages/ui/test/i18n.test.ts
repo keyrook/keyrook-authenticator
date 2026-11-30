@@ -75,7 +75,59 @@ describe('the language files', () => {
       });
     });
   }
+
+  // Serbian is written here in Cyrillic, as its file says; sentences added in
+  // Latin once went unnoticed for weeks, a screen at a time. Latin is kept only
+  // for what has one spelling in every script: names, standards and formats,
+  // and what a person types or reads off another screen. The placeholders and
+  // tags taken out first are the English message's own, so one made up in the
+  // translation cannot carry Latin past the check.
+  it('writes Serbian in Cyrillic, but for names that keep their spelling', () => {
+    const serbian = TRANSLATIONS.sr as Record<string, Message>;
+    const used = new Set<string>();
+    const wrong = (Object.entries(en) as [keyof typeof en, Message][]).flatMap(([key, english]) => {
+      const message = serbian[key]!;
+      const forms = typeof message === 'string' ? [message] : Object.values(message);
+      const latin = forms.flatMap((form) => {
+        let text = form;
+        for (const name of placeholdersOf(english)) text = text.split(`{${name}}`).join(' ');
+        for (const tag of tagsOf(english)) text = text.split(`<${tag}>`).join(' ').split(`</${tag}>`).join(' ');
+        // Whole words only: "QRкод" or "Googleов" is not the name.
+        text = text.replace(LATIN_IN_SERBIAN, (name: string) => (used.add(name), ' '));
+        return text.match(/[\p{Script=Latin}\p{Nd}]*\p{Script=Latin}[\p{Script=Latin}\p{Nd}]*/gu) ?? [];
+      });
+      return latin.length > 0 ? [`${key}: ${[...new Set(latin)].join(' ')}`] : [];
+    });
+    expect(wrong).toEqual([]);
+    // The list stays as short as the file needs: a name no sentence uses goes.
+    expect(SERBIAN_LATIN_NAMES.filter((name) => !used.has(name))).toEqual([]);
+  });
 });
+
+/**
+ * What Serbian keeps in Latin letters: names of products and companies, of the
+ * icon sets the app credits, standards and file formats, and what a person
+ * types or reads as it is — addresses, a key's name, an example address.
+ */
+const SERBIAN_LATIN_NAMES = [
+  'Keyrook', 'Authenticator', 'Passhold', 'Premium',
+  'Google', 'Google Play', 'GitHub', 'Chrome', 'Firefox', 'Edge', 'Microsoft', 'Windows Hello', 'Touch ID',
+  'Steam Guard', 'Steam Desktop', 'Aegis', 'Authy', 'Bitwarden', '1Password', 'Proton', 'Ente Auth',
+  '2FAS', 'andOTP', 'FreeOTP', 'Apple Passwords',
+  'Simple Icons', 'LobeHub Icons', 'SVG Logos', 'CoreUI Brands', 'Arcticons', 'Font Awesome Free', 'CC0', 'CC BY',
+  '2FA', 'QR', 'PIN', 'NFC', 'USB', 'OATH', 'HOTP', 'TOTP', 'RFC', 'URI', 'AES', 'GCM', 'PBKDF2', 'base32',
+  'otpauth', 'PNG', 'JPEG', 'WebP', 'GIF', 'BMP', 'PDF', 'CSV', 'json', 'txt', 'MB', 'maFile', 'maFiles',
+  'manifest.json', 'activeTab', 'about:addons', 'chrome://extensions/shortcuts', 'account.keyrook.com',
+  'github.com', 'gist.github.com', 'you@example.com', 'A–Z', 'Esc',
+];
+const LATIN_IN_SERBIAN = new RegExp(
+  `(?<![\\p{L}\\p{Nd}])(?:${[...SERBIAN_LATIN_NAMES]
+    // Longest first, so "Google Play" is taken whole before "Google".
+    .sort((a, b) => b.length - a.length)
+    .map((name) => name.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&'))
+    .join('|')})(?![\\p{L}\\p{Nd}])`,
+  'gu',
+);
 
 describe('choosing a language', () => {
   it('takes the first the browser lists that the extension speaks', () => {

@@ -639,6 +639,8 @@ export const ar: Dictionary = {
   'accounts.deleted.title': 'المحذوفة مؤخرًا',
   'accounts.deleted.description':
     'تُبقى لكي تعلم الأجهزة الأخرى بالحذف عند تشغيل المزامنة. استعد ما حذفته عن طريق الخطأ.',
+  'accounts.deleted.descriptionSynced':
+    'تُبقى لكي تعلم أجهزتك الأخرى بالحذف عند مزامنتها التالية. استعد ما حذفته عن طريق الخطأ.',
   'accounts.deleted.on': 'حُذف في {date}',
   'accounts.restore': 'استعادة',
   'common.close': 'إغلاق',
@@ -919,6 +921,7 @@ export const ar: Dictionary = {
   'kit.vaultOnly': 'يفتح هذه الخزنة، لكن لا يفتح حسابك',
   'kit.issued': 'أُصدر مفتاح استرداد',
   'kit.pendingBanner': 'احفظ مفتاح الاسترداد حتى تتمكن من العودة إلى حسابك إذا فُقد هذا الجهاز أو نسيت كلمة المرور.',
+  'kit.pendingBannerDevice': 'احفظ مفتاح الاسترداد حتى تتمكن من العودة إلى حسابك إذا فُقد هذا الجهاز.',
   'kit.saveKey': 'حفظ مفتاح الاسترداد',
   'kit.issueNew': 'إصدار مفتاح جديد',
   'kit.create': 'إنشاء مفتاح استرداد',
@@ -942,6 +945,7 @@ export const ar: Dictionary = {
     'إزالته تترك كلمة مرورك الطريق الوحيد للدخول — على هذا الجهاز وأجهزتك الأخرى وحسابك.',
   'kit.reauth':
     'يمكن لمفتاح الاسترداد أن يُدخل جهازًا إلى حسابك، لذا يطلب منك {provider} تسجيل الدخول مرة أخرى أولًا.',
+  'kit.reauthPassword': 'كلمة المرور طريق آخر إلى حسابك، لذا يطلب منك {provider} تسجيل الدخول مرة أخرى أولًا.',
   'kit.passwordHint': 'يمكن لمفتاح الاسترداد إعادة تعيين حسابك، لذا يتطلب تغييره كلمة مرورك.',
   'kit.removeConfirm': 'إزالة مفتاح الاسترداد',
   'kit.createConfirm': 'إنشاء المفتاح',
@@ -1015,6 +1019,7 @@ export const ar: Dictionary = {
   'account.checkUnderSecurity': 'تحقّق منه في قسم الأمان',
   'accountPage.open': 'فتح صفحة الحساب',
   'accountPage.recoveryKey': 'مفتاح استرداد الخزنة المسجّل دخولها هو مفتاح حساب Keyrook. يُنشأ ويُغيَّر في صفحة الحساب.',
+  'accountPage.recoveryKeyHere': 'مفتاح استرداد الخزنة المسجّل دخولها هو مفتاح حساب Keyrook، لكل تطبيقات Keyrook. يُنشأ المفتاح الجديد هنا.',
   'accountPage.sheetProtects': 'مفتاح استرداد الحساب يحمي Keyrook Authenticator',
   'accountPage.sheetUnknown': 'لا يُعرف بعد إن كان يحمي Keyrook Authenticator',
   'secondStep.title': 'خطوة أخرى',
@@ -1104,7 +1109,7 @@ export const ar: Dictionary = {
   'create.password': 'كلمة المرور',
   'create.master': 'كلمة المرور الرئيسية',
   'create.next':
-    'بعد ذلك نرسل إليك رمزًا لتأكيد العنوان، ثم تحفظ مفتاح استرداد — الطريق الوحيد للعودة إن نسيت كلمة المرور.',
+    'بعد ذلك نرسل إليك رمزًا لتأكيد العنوان. وسيُطلب منك أيضًا حفظ مفتاح استرداد — الطريق الوحيد للعودة إن نسيت كلمة المرور.',
   'create.agree': 'إنشاء حساب يعني الموافقة على <link>سياسة الخصوصية</link>.',
   'create.haveAccount': 'لديك حساب بالفعل؟',
   'signin.subtitle': 'تُضاف إلى حسابك الرموز الموجودة على هذا الجهاز.',

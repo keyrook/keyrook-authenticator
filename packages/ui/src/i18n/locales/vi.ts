@@ -545,6 +545,8 @@ export const vi: Dictionary = {
   'accounts.deleted.title': 'Đã xoá gần đây',
   'accounts.deleted.description':
     'Được giữ lại để các thiết bị khác biết việc xoá khi bật đồng bộ. Khôi phục những gì bạn lỡ tay xoá.',
+  'accounts.deleted.descriptionSynced':
+    'Được giữ lại để các thiết bị khác của bạn biết việc xoá ở lần đồng bộ tới. Khôi phục những gì bạn lỡ tay xoá.',
   'accounts.deleted.on': 'Đã xoá {date}',
   'accounts.restore': 'Khôi phục',
   'common.close': 'Đóng',
@@ -778,6 +780,7 @@ export const vi: Dictionary = {
   'kit.vaultOnly': 'Mở được kho này, nhưng không mở được tài khoản',
   'kit.issued': 'Đã tạo khoá khôi phục',
   'kit.pendingBanner': 'Hãy lưu khoá khôi phục để bạn luôn mở lại được tài khoản nếu mất thiết bị này hoặc quên mật khẩu.',
+  'kit.pendingBannerDevice': 'Hãy lưu khoá khôi phục để bạn luôn mở lại được tài khoản nếu mất thiết bị này.',
   'kit.saveKey': 'Lưu khoá khôi phục',
   'kit.issueNew': 'Tạo khoá mới',
   'kit.create': 'Tạo khoá khôi phục',
@@ -801,6 +804,7 @@ export const vi: Dictionary = {
     'Gỡ nó đi thì mật khẩu là lối vào duy nhất — trên thiết bị này, các thiết bị khác và tài khoản của bạn.',
   'kit.reauth':
     'Khoá khôi phục có thể cho một thiết bị vào tài khoản, nên {provider} yêu cầu bạn đăng nhập lại một lần trước.',
+  'kit.reauthPassword': 'Mật khẩu là thêm một lối vào tài khoản của bạn, nên {provider} yêu cầu bạn đăng nhập lại một lần trước.',
   'kit.passwordHint': 'Khoá khôi phục có thể đặt lại tài khoản, nên muốn đổi nó cần mật khẩu của bạn.',
   'kit.removeConfirm': 'Gỡ khoá khôi phục',
   'kit.createConfirm': 'Tạo khoá',
@@ -864,6 +868,7 @@ export const vi: Dictionary = {
   'account.checkUnderSecurity': 'Kiểm tra trong mục Bảo mật',
   'accountPage.open': 'Mở trang tài khoản',
   'accountPage.recoveryKey': 'Khoá khôi phục của kho đã đăng nhập là khoá của tài khoản Keyrook. Tạo và đổi khoá này ở trang tài khoản.',
+  'accountPage.recoveryKeyHere': 'Khoá khôi phục của kho đã đăng nhập là khoá của tài khoản Keyrook, dùng chung cho mọi ứng dụng Keyrook. Khoá mới được tạo ngay tại đây.',
   'accountPage.sheetProtects': 'Khoá khôi phục của tài khoản đang bảo vệ Keyrook Authenticator',
   'accountPage.sheetUnknown': 'Chưa biết có bảo vệ Keyrook Authenticator hay không',
   'secondStep.title': 'Thêm một bước nữa',
@@ -953,7 +958,7 @@ export const vi: Dictionary = {
   'create.password': 'Mật khẩu',
   'create.master': 'Mật khẩu chính',
   'create.next':
-    'Tiếp theo, chúng tôi gửi email một mã để xác nhận địa chỉ, rồi bạn lưu khoá khôi phục — lối duy nhất nếu bạn quên mật khẩu.',
+    'Tiếp theo, chúng tôi gửi email một mã để xác nhận địa chỉ. Bạn cũng sẽ được nhắc lưu khoá khôi phục — lối duy nhất nếu bạn quên mật khẩu.',
   'create.agree': 'Tạo tài khoản nghĩa là bạn đồng ý với <link>chính sách quyền riêng tư</link>.',
   'create.haveAccount': 'Đã có tài khoản?',
   'signin.subtitle': 'Các mã đang có trên thiết bị này sẽ được thêm vào tài khoản.',

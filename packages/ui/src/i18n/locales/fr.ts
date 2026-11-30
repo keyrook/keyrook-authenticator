@@ -565,6 +565,8 @@ export const fr: Dictionary = {
   'accounts.deleted.title': 'Supprimés récemment',
   'accounts.deleted.description':
     'Conservés pour que les autres appareils apprennent la suppression une fois la synchronisation activée. Restaurez ce que vous avez supprimé par erreur.',
+  'accounts.deleted.descriptionSynced':
+    'Conservés pour que vos autres appareils apprennent la suppression à leur prochaine synchronisation. Restaurez ce que vous avez supprimé par erreur.',
   'accounts.deleted.on': 'Supprimé le {date}',
   'accounts.restore': 'Restaurer',
   'common.close': 'Fermer',
@@ -805,6 +807,7 @@ export const fr: Dictionary = {
   'kit.vaultOnly': 'Ouvre ce coffre, mais pas votre compte',
   'kit.issued': 'Une clé de récupération a été créée',
   'kit.pendingBanner': 'Enregistrez votre clé de récupération pour pouvoir retrouver votre compte si cet appareil est perdu ou si vous oubliez votre mot de passe.',
+  'kit.pendingBannerDevice': 'Enregistrez votre clé de récupération pour pouvoir retrouver votre compte si cet appareil est perdu.',
   'kit.saveKey': 'Enregistrer la clé de récupération',
   'kit.issueNew': 'En créer une nouvelle',
   'kit.create': 'Créer une clé de récupération',
@@ -828,6 +831,7 @@ export const fr: Dictionary = {
     'Sans elle, votre mot de passe reste le seul moyen d’entrer — sur cet appareil, vos autres appareils et votre compte.',
   'kit.reauth':
     'Une clé de récupération peut laisser entrer un appareil dans votre compte : {provider} vous demande donc d’abord de vous reconnecter.',
+  'kit.reauthPassword': 'Un mot de passe est un autre moyen d’entrer dans votre compte : {provider} vous demande donc d’abord de vous reconnecter.',
   'kit.passwordHint': 'Une clé de récupération peut réinitialiser votre compte : la modifier demande votre mot de passe.',
   'kit.removeConfirm': 'Supprimer la clé de récupération',
   'kit.createConfirm': 'Créer la clé',
@@ -893,6 +897,7 @@ export const fr: Dictionary = {
   'account.checkUnderSecurity': 'La vérifier dans Sécurité',
   'accountPage.open': 'Ouvrir la page du compte',
   'accountPage.recoveryKey': 'La clé de récupération d’un coffre connecté est celle du compte Keyrook. Elle se crée et se change sur la page du compte.',
+  'accountPage.recoveryKeyHere': 'La clé de récupération d’un coffre connecté est celle du compte Keyrook, pour toutes les applications Keyrook. Une nouvelle se crée ici.',
   'accountPage.sheetProtects': 'La clé de récupération du compte protège Keyrook Authenticator',
   'accountPage.sheetUnknown': 'On ne sait pas encore si elle protège Keyrook Authenticator',
   'secondStep.title': 'Encore une étape',
@@ -982,7 +987,7 @@ export const fr: Dictionary = {
   'create.password': 'Mot de passe',
   'create.master': 'Mot de passe principal',
   'create.next':
-    'Ensuite, nous vous envoyons un code pour confirmer l’adresse, puis vous enregistrez une clé de récupération — le seul moyen de revenir si vous oubliez le mot de passe.',
+    'Ensuite, nous vous envoyons un code pour confirmer l’adresse. Il vous sera aussi demandé d’enregistrer une clé de récupération — le seul moyen de revenir si vous oubliez le mot de passe.',
   'create.agree': 'Créer un compte implique d’accepter la <link>politique de confidentialité</link>.',
   'create.haveAccount': 'Vous avez déjà un compte ?',
   'signin.subtitle': 'Les codes déjà sur cet appareil sont ajoutés à votre compte.',

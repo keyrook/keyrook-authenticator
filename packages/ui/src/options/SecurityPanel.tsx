@@ -647,7 +647,9 @@ function AccountRecoverySection({
   }
 
   return (
-    <Section title={t('kit.title')} description={t('accountPage.recoveryKey')}>
+    // An account with no password makes its new key here; saying it is the
+    // page's, above the buttons that make it, sent people away for nothing.
+    <Section title={t('kit.title')} description={t(provider ? 'accountPage.recoveryKeyHere' : 'accountPage.recoveryKey')}>
       {issued ? (
         <div className="p-4">
           <RecoveryKeySheet
@@ -691,12 +693,12 @@ function AccountRecoverySection({
           }
         >
           {pendingRecoveryKey && rotating === null && (
-            <Callout tone="warning">{t('kit.pendingBanner')}</Callout>
+            <Callout tone="warning">{t(provider ? 'kit.pendingBannerDevice' : 'kit.pendingBanner')}</Callout>
           )}
           {rotating !== null && provider && (
             <form onSubmit={rotate} className="flex flex-col gap-3">
               <p className="text-[12px] leading-relaxed text-neutral-600 dark:text-neutral-400">
-                {t('kit.reauth', { provider: providerLabel(provider) })}
+                {t(rotating === 'password' ? 'kit.reauthPassword' : 'kit.reauth', { provider: providerLabel(provider) })}
               </p>
               {rotating === 'password' && (
                 <>
@@ -915,7 +917,7 @@ function RecoverySection({
           {(error || Boolean(pendingRecoveryKey) || (hasRecovery && signedIn && !accountRecovery) || (!hasRecovery && asking === null) || asking !== null) && (
             <div className="flex flex-col gap-3">
               {pendingRecoveryKey && asking === null && (
-                <Callout tone="warning">{t('kit.pendingBanner')}</Callout>
+                <Callout tone="warning">{t(provider ? 'kit.pendingBannerDevice' : 'kit.pendingBanner')}</Callout>
               )}
               {error && (
                 <Callout tone="danger">

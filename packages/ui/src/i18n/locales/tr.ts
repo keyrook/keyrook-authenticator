@@ -514,6 +514,8 @@ export const tr: Dictionary = {
   'accounts.deleted.title': 'Son silinenler',
   'accounts.deleted.description':
     'Eşitleme açıldığında diğer cihazlar silindiğini öğrensin diye tutulur. Yanlışlıkla sildiğiniz her şeyi geri yükleyin.',
+  'accounts.deleted.descriptionSynced':
+    'Diğer cihazlarınız bir sonraki eşitlemede silindiğini öğrensin diye tutulur. Yanlışlıkla sildiğiniz her şeyi geri yükleyin.',
   'accounts.deleted.on': '{date} tarihinde silindi',
   'accounts.restore': 'Geri yükle',
   'common.close': 'Kapat',
@@ -742,6 +744,7 @@ export const tr: Dictionary = {
   'kit.vaultOnly': 'Bu kasayı açar, ama hesabınızı açmaz',
   'kit.issued': 'Bir kurtarma anahtarı oluşturuldu',
   'kit.pendingBanner': 'Bu cihaz kaybolursa veya parolanızı unutursanız hesabınıza geri dönebilmek için kurtarma anahtarınızı kaydedin.',
+  'kit.pendingBannerDevice': 'Bu cihaz kaybolursa hesabınıza geri dönebilmek için kurtarma anahtarınızı kaydedin.',
   'kit.saveKey': 'Kurtarma anahtarını kaydet',
   'kit.issueNew': 'Yenisini oluştur',
   'kit.create': 'Kurtarma anahtarı oluştur',
@@ -758,6 +761,7 @@ export const tr: Dictionary = {
   'kit.removePassword': 'Kaldırırsanız, tek giriş yolu parolanız olur.',
   'kit.removePasswordSignedIn': 'Kaldırırsanız, tek giriş yolu parolanız olur — bu cihazda, diğer cihazlarınızda ve hesabınızda.',
   'kit.reauth': 'Kurtarma anahtarı hesabınıza bir cihaz alabilir, bu yüzden {provider} önce bir kez daha oturum açmanızı ister.',
+  'kit.reauthPassword': 'Parola, hesabınıza giden bir yol daha demektir; bu yüzden {provider} önce bir kez daha oturum açmanızı ister.',
   'kit.passwordHint': 'Kurtarma anahtarı hesabınızı sıfırlayabilir, bu yüzden değiştirmek parolanızı gerektirir.',
   'kit.removeConfirm': 'Kurtarma anahtarını kaldır',
   'kit.createConfirm': 'Anahtarı oluştur',
@@ -819,6 +823,7 @@ export const tr: Dictionary = {
   'account.checkUnderSecurity': 'Güvenlik altında kontrol et',
   'accountPage.open': 'Hesap sayfasını aç',
   'accountPage.recoveryKey': 'Oturum açılmış bir kasanın kurtarma anahtarı Keyrook hesabınındır. Hesap sayfasında oluşturulur ve değiştirilir.',
+  'accountPage.recoveryKeyHere': 'Oturum açılmış bir kasanın kurtarma anahtarı Keyrook hesabınındır ve tüm Keyrook uygulamaları içindir. Yenisi burada oluşturulur.',
   'accountPage.sheetProtects': 'Hesabın kurtarma anahtarı Keyrook Authenticator’ı koruyor',
   'accountPage.sheetUnknown': 'Keyrook Authenticator’ı koruyup korumadığı henüz bilinmiyor',
   'secondStep.title': 'Bir adım daha',
@@ -902,7 +907,7 @@ export const tr: Dictionary = {
   'create.password': 'Parola',
   'create.master': 'Ana parola',
   'create.next':
-    'Ardından adresi onaylamanız için size bir kod e-postalarız, sonra bir kurtarma anahtarı kaydedersiniz — parolayı unutursanız tek geri dönüş yolu.',
+    'Ardından adresi onaylamanız için size bir kod e-postalarız. Bir kurtarma anahtarı kaydetmeniz de istenecek — parolayı unutursanız tek geri dönüş yolu.',
   'create.agree': 'Hesap oluşturmak, <link>gizlilik politikasını</link> kabul etmek demektir.',
   'create.haveAccount': 'Zaten hesabınız var mı?',
   'signin.subtitle': 'Bu cihazdaki kodlar hesabınıza eklenir.',

@@ -571,6 +571,8 @@ export const en = {
   'accounts.deleted.title': 'Recently deleted',
   'accounts.deleted.description':
     'Kept so other devices learn about the removal once sync is switched on. Restore anything you removed by mistake.',
+  'accounts.deleted.descriptionSynced':
+    'Kept so your other devices learn about the removal when they next sync. Restore anything you removed by mistake.',
   'accounts.deleted.on': 'Deleted {date}',
   'accounts.restore': 'Restore',
   'common.close': 'Close',
@@ -812,6 +814,8 @@ export const en = {
   'kit.vaultOnly': 'Opens this vault, but not your account',
   'kit.issued': 'A recovery key has been issued',
   'kit.pendingBanner': 'Save your recovery key so you can get back into your account if this device is lost or you forget your password.',
+  // An account with no password, made with Google or GitHub before it took one: there is no password to forget.
+  'kit.pendingBannerDevice': 'Save your recovery key so you can get back into your account if this device is lost.',
   'kit.saveKey': 'Save recovery key',
   'kit.issueNew': 'Issue a new one',
   'kit.create': 'Create a recovery key',
@@ -835,6 +839,8 @@ export const en = {
     'Removing it leaves your password as the only way in — on this device, your other devices and your account.',
   'kit.reauth':
     'A recovery key can let a device into your account, so {provider} asks you to sign in once more first.',
+  // Setting a password on such an account: the root is replaced, so the provider is asked first.
+  'kit.reauthPassword': 'A password is one more way into your account, so {provider} asks you to sign in once more first.',
   'kit.passwordHint': 'A recovery key can reset your account, so changing it takes your password.',
   'kit.removeConfirm': 'Remove the recovery key',
   'kit.createConfirm': 'Create the key',
@@ -900,6 +906,8 @@ export const en = {
   'account.checkUnderSecurity': 'Check it under Security',
   'accountPage.open': 'Open the account page',
   'accountPage.recoveryKey': 'A signed-in vault’s recovery key is the Keyrook account’s. It is made and changed on the account page.',
+  // An account with no password makes its new recovery key here, not on the page.
+  'accountPage.recoveryKeyHere': 'A signed-in vault’s recovery key is the Keyrook account’s, for every Keyrook app. A new one is made here.',
   'accountPage.sheetProtects': 'The account’s recovery key protects Keyrook Authenticator',
   'accountPage.sheetUnknown': 'Not yet known to protect Keyrook Authenticator',
   'secondStep.title': 'One more step',
@@ -991,7 +999,7 @@ export const en = {
   'create.password': 'Password',
   'create.master': 'Master password',
   'create.next':
-    'Next, we email you a code to confirm the address, then you save a recovery key — the only way back if you forget the password.',
+    'Next, we email you a code to confirm the address. You will also be asked to save a recovery key — the only way back if you forget the password.',
   'create.agree': 'Creating an account means agreeing to the <link>privacy policy</link>.',
   'create.haveAccount': 'Already have an account?',
   'signin.subtitle': 'Codes already on this device are added to your account.',

@@ -561,6 +561,8 @@ export const pl: Dictionary = {
   'accounts.deleted.title': 'Ostatnio usunięte',
   'accounts.deleted.description':
     'Przechowywane, by inne urządzenia dowiedziały się o usunięciu po włączeniu synchronizacji. Przywróć wszystko, co usunięto przez pomyłkę.',
+  'accounts.deleted.descriptionSynced':
+    'Przechowywane, by twoje inne urządzenia dowiedziały się o usunięciu przy następnej synchronizacji. Przywróć wszystko, co usunięto przez pomyłkę.',
   'accounts.deleted.on': 'Usunięto {date}',
   'accounts.restore': 'Przywróć',
   'common.close': 'Zamknij',
@@ -804,6 +806,7 @@ export const pl: Dictionary = {
   'kit.vaultOnly': 'Otwiera ten sejf, ale nie twoje konto',
   'kit.issued': 'Utworzono klucz odzyskiwania',
   'kit.pendingBanner': 'Zapisz klucz odzyskiwania, aby móc wrócić do konta, jeśli zgubisz to urządzenie lub zapomnisz hasła.',
+  'kit.pendingBannerDevice': 'Zapisz klucz odzyskiwania, aby móc wrócić do konta, jeśli zgubisz to urządzenie.',
   'kit.saveKey': 'Zapisz klucz odzyskiwania',
   'kit.issueNew': 'Utwórz nowy',
   'kit.create': 'Utwórz klucz odzyskiwania',
@@ -824,6 +827,7 @@ export const pl: Dictionary = {
   'kit.removePasswordSignedIn':
     'Po usunięciu jedynym wejściem zostanie twoje hasło — na tym urządzeniu, twoich innych urządzeniach i koncie.',
   'kit.reauth': 'Klucz odzyskiwania może wpuścić urządzenie na twoje konto, więc {provider} najpierw poprosi o ponowne zalogowanie.',
+  'kit.reauthPassword': 'Hasło to kolejna droga do twojego konta, więc {provider} najpierw poprosi o ponowne zalogowanie.',
   'kit.passwordHint': 'Klucz odzyskiwania może zresetować twoje konto, więc jego zmiana wymaga hasła.',
   'kit.removeConfirm': 'Usuń klucz odzyskiwania',
   'kit.createConfirm': 'Utwórz klucz',
@@ -890,6 +894,7 @@ export const pl: Dictionary = {
   'account.checkUnderSecurity': 'Sprawdź w Bezpieczeństwie',
   'accountPage.open': 'Otwórz stronę konta',
   'accountPage.recoveryKey': 'Klucz odzyskiwania zalogowanego sejfu należy do konta Keyrook. Tworzy się go i zmienia na stronie konta.',
+  'accountPage.recoveryKeyHere': 'Klucz odzyskiwania zalogowanego sejfu należy do konta Keyrook i służy wszystkim aplikacjom Keyrook. Nowy tworzy się tutaj.',
   'accountPage.sheetProtects': 'Klucz odzyskiwania konta chroni Keyrook Authenticator',
   'accountPage.sheetUnknown': 'Nie wiadomo jeszcze, czy chroni Keyrook Authenticator',
   'secondStep.title': 'Jeszcze jeden krok',
@@ -974,7 +979,7 @@ export const pl: Dictionary = {
   'create.password': 'Hasło',
   'create.master': 'Hasło główne',
   'create.next':
-    'Następnie wyślemy ci kod do potwierdzenia adresu, a ty zapiszesz klucz odzyskiwania — jedyną drogę powrotu, jeśli zapomnisz hasło.',
+    'Następnie wyślemy ci kod do potwierdzenia adresu. Poprosimy cię też o zapisanie klucza odzyskiwania — jedynej drogi powrotu, jeśli zapomnisz hasło.',
   'create.agree': 'Tworząc konto, akceptujesz <link>politykę prywatności</link>.',
   'create.haveAccount': 'Masz już konto?',
   'signin.subtitle': 'Kody, które już są na tym urządzeniu, zostaną dodane do twojego konta.',

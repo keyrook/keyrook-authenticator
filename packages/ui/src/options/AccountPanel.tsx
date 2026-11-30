@@ -393,7 +393,7 @@ function SignedIn({
 
       {onSavePendingKey && (
         <Callout tone="warning">
-          <p>{t('kit.pendingBanner')}</p>
+          <p>{t(provider ? 'kit.pendingBannerDevice' : 'kit.pendingBanner')}</p>
           <button
             type="button"
             onClick={onSavePendingKey}

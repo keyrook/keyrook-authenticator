@@ -21,7 +21,7 @@
 <!-- Built by authenticator-x's scripts/render-intro.mjs from site/src/intro.html,
      with keyrook.com's own build at {{KEYROOK_SITE}}: its header, footer and
      stylesheet, so this page is one of keyrook.com's. Keyrook Authenticator as
-     the stores ship it: 0.5.2 in Chrome, Edge and Firefox, 0.2.0 on Android. Brave
+     the stores ship it: 0.5.4 in Chrome, Edge and Firefox, 0.2.2 on Android. Brave
      installs it from the Chrome Web Store. Nothing here is fetched from
      anywhere else and no script runs; the film plays from this folder. -->
 <style>{{STYLE}}</style>
@@ -249,21 +249,21 @@
       <ul class="features">
         <li>{{badge:sign-in}}
           <h3 class="kr-h4">Google, GitHub or an email</h3>
-          <p>Make your free Keyrook account with Google or GitHub, or with an email address and a
-          password of its own — the same account Passhold uses. In Chrome and Edge, a passkey
-          signs you in too.</p></li>
+          <p>Sign up with Google, GitHub or an email address, and choose your own vault password in
+          the same step — the same account Passhold uses. In Chrome and Edge, a passkey signs you
+          in too.</p></li>
         <li>{{badge:fingerprint}}
           <h3 class="kr-h4">Opened with a touch</h3>
           <p>Lock it with a master password, and Touch ID, Windows Hello or a security key can
           open it too, in Chrome and Edge. Your fingerprint never reaches the extension.</p></li>
         <li>{{badge:devices}}
           <h3 class="kr-h4">A new browser, let in by you</h3>
-          <p>An account made with Google or GitHub has no password: a new browser gets your codes
-          only when one already signed in approves it, once both show the same code.</p></li>
+          <p>Sign in with your vault password, a passkey, or confirm a matching code on a device
+          already signed in when one is present — no extra check when no other device exists.</p></li>
         <li>{{badge:recovery}}
-          <h3 class="kr-h4">A recovery key only you hold</h3>
-          <p>Your account comes with one, for the day nothing else is left. Keyrook holds nothing
-          that opens your codes.</p></li>
+          <h3 class="kr-h4">One recovery key only you hold</h3>
+          <p>Your account comes with a single unified recovery key you can download, print or
+          rotate anytime inside the app. Keyrook holds nothing that opens your codes.</p></li>
       </ul>
     </div>
   </section>
@@ -454,6 +454,7 @@
           <ul class="platforms" aria-label="Get Passhold">
             <li><a class="platform kr-press" href="https://chromewebstore.google.com/detail/kpdeebmeokoggpcjbnabffjejppaecng">{{logo:googlechrome}}<span><b>Chrome</b><span class="kr-caption">Chrome Web Store</span></span></a></li>
             <li><a class="platform kr-press" href="https://microsoftedge.microsoft.com/addons/detail/genbljljdddlokbbbnedphejagfhbmai">{{logo:microsoftedge}}<span><b>Edge</b><span class="kr-caption">Edge Add-ons</span></span></a></li>
+            <li><a class="platform kr-press" href="https://addons.mozilla.org/firefox/addon/password-manager-passhold/">{{logo:firefoxbrowser}}<span><b>Firefox</b><span class="kr-caption">Firefox Add-ons</span></span></a></li>
             <li><a class="platform kr-press" href="https://chromewebstore.google.com/detail/kpdeebmeokoggpcjbnabffjejppaecng">{{logo:brave}}<span><b>Brave</b><span class="kr-caption">Chrome Web Store</span></span></a></li>
             <li><a class="platform kr-press" href="https://play.google.com/store/apps/details?id=com.keyrook.passhold">{{logo:googleplay}}<span><b>Android</b><span class="kr-caption">Google Play</span></span></a></li>
             <li><a class="platform kr-press" href="https://vault.keyrook.com/">{{icon:globe}}<span><b>Web vault</b><span class="kr-caption">Any browser, iPhone too</span></span></a></li>

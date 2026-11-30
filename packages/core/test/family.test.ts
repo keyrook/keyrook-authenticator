@@ -5,6 +5,7 @@ import {
   allLiveFamilyItems,
   createVault,
   deleteFamilyItem,
+  deleteItem,
   deviceKeyring,
   dismissFamilyLeft,
   editableFamilyVaults,
@@ -15,6 +16,7 @@ import {
   moveItemToFamily,
   parseOtpUri,
   pendingFamilyItems,
+  restorableDeleted,
   restoreFamilyItem,
   sealVault,
   unlockVault,
@@ -123,6 +125,30 @@ describe('family shared 2FA vaults (core)', () => {
 
     data = dismissFamilyLeft(data, 'fam-1');
     expect(data.families![0]!.left).toEqual([]);
+  });
+
+  it('does not offer back a personal copy whose code lives on in a shared vault, until that copy goes too', async () => {
+    const { data: base } = await sampleVault(true);
+    const moved = sampleItem('Netflix');
+    const gone = itemFromUri(parseOtpUri('otpauth://totp/Old:me?secret=GEZDGNBVGY3TQOJQ&issuer=Old'));
+    let data: VaultData = { ...base, items: [moved, gone] };
+    data = moveItemToFamily(data, moved.id, 'fam-1', 'col-1');
+    data = deleteItem(data, gone.id);
+    const deleted = () => data.items.filter((item) => item.deletedAt !== null);
+
+    // The moved copy is still there, one vault over: only the real deletion is offered.
+    expect(deleted()).toHaveLength(2);
+    expect(restorableDeleted(deleted(), data).map((item) => item.issuer)).toEqual(['Old']);
+
+    // Gone from the shared vault as well: now there is something to bring back.
+    const sharedId = data.families![0]!.vaults[0]!.items[0]!.id;
+    data = deleteFamilyItem(data, 'fam-1', 'col-1', sharedId);
+    expect(restorableDeleted(deleted(), data).map((item) => item.issuer).sort()).toEqual(['Netflix', 'Old']);
+
+    // The same key written another way, alive in the personal vault, counts as the same code.
+    const again = itemFromUri(parseOtpUri('otpauth://totp/Old:me?secret=gezd%20gnbv%20gy3t%20qojq&issuer=Old'));
+    data = { ...data, items: [...data.items, again] };
+    expect(restorableDeleted(deleted(), data).map((item) => item.issuer)).toEqual(['Netflix']);
   });
 
   it('ignores bare server-flagged deletions and unreadable records, and marks stale records for re-seal', () => {

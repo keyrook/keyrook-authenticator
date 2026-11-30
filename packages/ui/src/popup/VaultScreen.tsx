@@ -301,7 +301,8 @@ export function VaultScreen({
       {syncedAs && !selectedShared && personalLive.length > 0 && data.sync.pendingRecoveryKey && (
         <div className="mb-2 px-1 app:px-4">
           <Callout tone="warning">
-            <p>{t('kit.pendingBanner')}</p>
+            {/* An account with no password has none to forget. */}
+            <p>{t(data.account.method === 'provider' ? 'kit.pendingBannerDevice' : 'kit.pendingBanner')}</p>
             <button
               type="button"
               onClick={() => void host().openSettings(SAVE_KEY_FRAGMENT)}

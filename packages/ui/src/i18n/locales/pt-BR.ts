@@ -559,6 +559,8 @@ export const ptBR: Dictionary = {
   'accounts.deleted.title': 'Excluídas recentemente',
   'accounts.deleted.description':
     'Mantidas para que os outros dispositivos saibam da remoção quando a sincronização estiver ligada. Restaure o que você removeu por engano.',
+  'accounts.deleted.descriptionSynced':
+    'Mantidas para que seus outros dispositivos saibam da remoção na próxima sincronização. Restaure o que você removeu por engano.',
   'accounts.deleted.on': 'Excluída em {date}',
   'accounts.restore': 'Restaurar',
   'common.close': 'Fechar',
@@ -799,6 +801,7 @@ export const ptBR: Dictionary = {
   'kit.vaultOnly': 'Abre este cofre, mas não sua conta',
   'kit.issued': 'Uma chave de recuperação foi emitida',
   'kit.pendingBanner': 'Salve sua chave de recuperação para poder voltar à sua conta se perder este dispositivo ou esquecer sua senha.',
+  'kit.pendingBannerDevice': 'Salve sua chave de recuperação para poder voltar à sua conta se perder este dispositivo.',
   'kit.saveKey': 'Salvar chave de recuperação',
   'kit.issueNew': 'Emitir uma nova',
   'kit.create': 'Criar uma chave de recuperação',
@@ -822,6 +825,7 @@ export const ptBR: Dictionary = {
     'Removê-la deixa sua senha como a única forma de entrar — neste dispositivo, nos outros e na sua conta.',
   'kit.reauth':
     'Uma chave de recuperação pode deixar um dispositivo entrar na sua conta, então o {provider} pede que você entre mais uma vez antes.',
+  'kit.reauthPassword': 'Uma senha é mais um caminho para entrar na sua conta, então o {provider} pede que você entre mais uma vez antes.',
   'kit.passwordHint': 'Uma chave de recuperação pode redefinir sua conta, então alterá-la exige sua senha.',
   'kit.removeConfirm': 'Remover a chave de recuperação',
   'kit.createConfirm': 'Criar a chave',
@@ -887,6 +891,7 @@ export const ptBR: Dictionary = {
   'account.checkUnderSecurity': 'Verificar em Segurança',
   'accountPage.open': 'Abrir a página da conta',
   'accountPage.recoveryKey': 'A chave de recuperação de um cofre conectado é a da conta Keyrook. Ela é criada e trocada na página da conta.',
+  'accountPage.recoveryKeyHere': 'A chave de recuperação de um cofre conectado é a da conta Keyrook, para todos os apps Keyrook. Uma nova é criada aqui.',
   'accountPage.sheetProtects': 'A chave de recuperação da conta protege o Keyrook Authenticator',
   'accountPage.sheetUnknown': 'Ainda não se sabe se protege o Keyrook Authenticator',
   'secondStep.title': 'Mais uma etapa',
@@ -976,7 +981,7 @@ export const ptBR: Dictionary = {
   'create.password': 'Senha',
   'create.master': 'Senha mestra',
   'create.next':
-    'Em seguida enviamos um código por e-mail para confirmar o endereço, e você guarda uma chave de recuperação — o único caminho de volta se esquecer a senha.',
+    'Em seguida enviamos um código por e-mail para confirmar o endereço. Também vamos pedir que você guarde uma chave de recuperação — o único caminho de volta se esquecer a senha.',
   'create.agree': 'Criar uma conta significa concordar com a <link>política de privacidade</link>.',
   'create.haveAccount': 'Já tem uma conta?',
   'signin.subtitle': 'Os códigos que já estão neste dispositivo são adicionados à sua conta.',

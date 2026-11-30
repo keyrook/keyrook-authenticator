@@ -565,6 +565,8 @@ export const es: Dictionary = {
   'accounts.deleted.title': 'Eliminadas recientemente',
   'accounts.deleted.description':
     'Se conservan para que los demás dispositivos se enteren de la eliminación cuando actives la sincronización. Restaura lo que hayas quitado por error.',
+  'accounts.deleted.descriptionSynced':
+    'Se conservan para que tus otros dispositivos se enteren de la eliminación en su próxima sincronización. Restaura lo que hayas quitado por error.',
   'accounts.deleted.on': 'Eliminada el {date}',
   'accounts.restore': 'Restaurar',
   'common.close': 'Cerrar',
@@ -805,6 +807,7 @@ export const es: Dictionary = {
   'kit.vaultOnly': 'Abre esta bóveda, pero no tu cuenta',
   'kit.issued': 'Se ha creado una clave de recuperación',
   'kit.pendingBanner': 'Guarda tu clave de recuperación para poder volver a entrar en tu cuenta si pierdes este dispositivo u olvidas tu contraseña.',
+  'kit.pendingBannerDevice': 'Guarda tu clave de recuperación para poder volver a entrar en tu cuenta si pierdes este dispositivo.',
   'kit.saveKey': 'Guardar clave de recuperación',
   'kit.issueNew': 'Crear una nueva',
   'kit.create': 'Crear una clave de recuperación',
@@ -828,6 +831,7 @@ export const es: Dictionary = {
     'Si la quitas, tu contraseña será la única forma de entrar: en este dispositivo, en tus otros dispositivos y en tu cuenta.',
   'kit.reauth':
     'Una clave de recuperación puede dejar entrar a un dispositivo en tu cuenta, así que {provider} te pide que inicies sesión una vez más antes.',
+  'kit.reauthPassword': 'Una contraseña es otra forma de entrar en tu cuenta, así que {provider} te pide que inicies sesión una vez más antes.',
   'kit.passwordHint': 'Una clave de recuperación puede restablecer tu cuenta, así que cambiarla requiere tu contraseña.',
   'kit.removeConfirm': 'Quitar la clave de recuperación',
   'kit.createConfirm': 'Crear la clave',
@@ -893,6 +897,7 @@ export const es: Dictionary = {
   'account.checkUnderSecurity': 'Comprobarla en Seguridad',
   'accountPage.open': 'Abrir la página de la cuenta',
   'accountPage.recoveryKey': 'La clave de recuperación de una bóveda con sesión iniciada es la de la cuenta de Keyrook. Se crea y se cambia en la página de la cuenta.',
+  'accountPage.recoveryKeyHere': 'La clave de recuperación de una bóveda con sesión iniciada es la de la cuenta de Keyrook, para todas las apps de Keyrook. Una nueva se crea aquí.',
   'accountPage.sheetProtects': 'La clave de recuperación de la cuenta protege Keyrook Authenticator',
   'accountPage.sheetUnknown': 'Aún no se sabe si protege Keyrook Authenticator',
   'secondStep.title': 'Un paso más',
@@ -982,7 +987,7 @@ export const es: Dictionary = {
   'create.password': 'Contraseña',
   'create.master': 'Contraseña maestra',
   'create.next':
-    'Después te enviamos un código para confirmar la dirección, y guardas una clave de recuperación: la única forma de volver si olvidas la contraseña.',
+    'Después te enviamos un código para confirmar la dirección. También te pediremos que guardes una clave de recuperación: la única forma de volver si olvidas la contraseña.',
   'create.agree': 'Crear una cuenta implica aceptar la <link>política de privacidad</link>.',
   'create.haveAccount': '¿Ya tienes una cuenta?',
   'signin.subtitle': 'Los códigos que ya hay en este dispositivo se añaden a tu cuenta.',

@@ -554,6 +554,8 @@ export const ja: Dictionary = {
   'accounts.deleted.title': '最近削除したもの',
   'accounts.deleted.description':
     '同期を有効にしたときにほかのデバイスが削除を知れるよう、保持しています。誤って削除したものは復元してください。',
+  'accounts.deleted.descriptionSynced':
+    'ほかのデバイスが次回の同期で削除を知れるよう、保持しています。誤って削除したものは復元してください。',
   'accounts.deleted.on': '{date} に削除',
   'accounts.restore': '復元',
   'common.close': '閉じる',
@@ -785,8 +787,9 @@ export const ja: Dictionary = {
   'kit.none': '回復キーはまだありません',
   'kit.vaultOnly': 'この保管庫は開けますが、アカウントは開けません',
   'kit.issued': '回復キーを発行済みです',
-  'kit.pendingBanner': 'この端末を紛失したりパスワードを忘れたりしたときにアカウントへ戻れるよう、リカバリーキーを保存しておきましょう。',
-  'kit.saveKey': 'リカバリーキーを保存',
+  'kit.pendingBanner': 'この端末を紛失したりパスワードを忘れたりしたときにアカウントへ戻れるよう、回復キーを保存しておきましょう。',
+  'kit.pendingBannerDevice': 'この端末を紛失したときにアカウントへ戻れるよう、回復キーを保存してください。',
+  'kit.saveKey': '回復キーを保存',
   'kit.issueNew': '新しく発行',
   'kit.create': '回復キーを作成',
   'kit.beforeSignIn':
@@ -809,6 +812,7 @@ export const ja: Dictionary = {
     '削除すると、このデバイス、ほかのデバイス、アカウントのいずれでも、入る手段はパスワードだけになります。',
   'kit.reauth':
     '回復キーは端末をアカウントに入れられるため、{provider} が先にもう一度ログインを求めます。',
+  'kit.reauthPassword': 'パスワードはアカウントに入るもう一つの方法になるため、{provider} が先にもう一度ログインを求めます。',
   'kit.passwordHint': '回復キーはアカウントをリセットできるため、変更にはパスワードが必要です。',
   'kit.removeConfirm': '回復キーを削除',
   'kit.createConfirm': 'キーを作成',
@@ -872,6 +876,7 @@ export const ja: Dictionary = {
   'account.checkUnderSecurity': '「セキュリティ」で確認する',
   'accountPage.open': 'アカウントページを開く',
   'accountPage.recoveryKey': 'サインイン中の保管庫の回復キーは Keyrook アカウントのものです。作成と変更はアカウントページで行います。',
+  'accountPage.recoveryKeyHere': 'サインイン中の保管庫の回復キーは Keyrook アカウントのもので、すべての Keyrook アプリで共通です。新しいキーはここで作成します。',
   'accountPage.sheetProtects': 'アカウントの回復キーが Keyrook Authenticator を守っています',
   'accountPage.sheetUnknown': 'Keyrook Authenticator を守っているかはまだ不明です',
   'secondStep.title': 'もう 1 ステップ',
@@ -960,7 +965,7 @@ export const ja: Dictionary = {
   'create.password': 'パスワード',
   'create.master': 'マスターパスワード',
   'create.next':
-    '次に、アドレス確認用のコードをメールでお送りします。その後、パスワードを忘れたときに戻る唯一の手段となる回復キーを保存します。',
+    '次に、アドレス確認用のコードをメールでお送りします。また、パスワードを忘れたときに戻る唯一の手段となる回復キーを保存するよう求められます。',
   'create.agree': 'アカウントを作成すると、<link>プライバシーポリシー</link>に同意したことになります。',
   'create.haveAccount': 'すでにアカウントをお持ちですか？',
   'signin.subtitle': 'このデバイスにすでにあるコードは、アカウントに追加されます。',

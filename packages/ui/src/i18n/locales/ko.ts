@@ -554,6 +554,8 @@ export const ko: Dictionary = {
   'accounts.deleted.title': '최근 삭제됨',
   'accounts.deleted.description':
     '동기화를 켰을 때 다른 기기가 삭제 사실을 알 수 있도록 보관합니다. 실수로 지운 것은 복원하세요.',
+  'accounts.deleted.descriptionSynced':
+    '다른 기기가 다음 동기화 때 삭제 사실을 알 수 있도록 보관합니다. 실수로 지운 것은 복원하세요.',
   'accounts.deleted.on': '{date}에 삭제됨',
   'accounts.restore': '복원',
   'common.close': '닫기',
@@ -786,6 +788,7 @@ export const ko: Dictionary = {
   'kit.vaultOnly': '이 보관함은 열지만 계정은 열지 못합니다',
   'kit.issued': '복구 키를 발급했습니다',
   'kit.pendingBanner': '이 기기를 분실하거나 비밀번호를 잊어버렸을 때 계정으로 돌아갈 수 있도록 복구 키를 저장해 두세요.',
+  'kit.pendingBannerDevice': '이 기기를 분실했을 때 계정으로 돌아갈 수 있도록 복구 키를 저장하세요.',
   'kit.saveKey': '복구 키 저장',
   'kit.issueNew': '새로 발급',
   'kit.create': '복구 키 만들기',
@@ -809,6 +812,7 @@ export const ko: Dictionary = {
     '삭제하면 이 기기, 다른 기기, 계정 모두에서 들어갈 수 있는 방법은 비밀번호뿐입니다.',
   'kit.reauth':
     '복구 키는 기기를 계정에 들일 수 있으므로, {provider}에서 먼저 한 번 더 로그인하라고 요청합니다.',
+  'kit.reauthPassword': '비밀번호는 계정에 들어가는 또 하나의 방법이므로, {provider}에서 먼저 한 번 더 로그인하라고 요청합니다.',
   'kit.passwordHint': '복구 키로 계정을 재설정할 수 있으므로, 변경하려면 비밀번호가 필요합니다.',
   'kit.removeConfirm': '복구 키 삭제',
   'kit.createConfirm': '키 만들기',
@@ -872,6 +876,7 @@ export const ko: Dictionary = {
   'account.checkUnderSecurity': '보안에서 확인하기',
   'accountPage.open': '계정 페이지 열기',
   'accountPage.recoveryKey': '로그인한 보관함의 복구 키는 Keyrook 계정의 것입니다. 계정 페이지에서 만들고 바꿉니다.',
+  'accountPage.recoveryKeyHere': '로그인한 보관함의 복구 키는 Keyrook 계정의 것으로, 모든 Keyrook 앱에 쓰입니다. 새 키는 여기서 만듭니다.',
   'accountPage.sheetProtects': '계정의 복구 키가 Keyrook Authenticator를 보호합니다',
   'accountPage.sheetUnknown': 'Keyrook Authenticator를 보호하는지 아직 알 수 없습니다',
   'secondStep.title': '한 단계 더',
@@ -960,7 +965,7 @@ export const ko: Dictionary = {
   'create.password': '비밀번호',
   'create.master': '마스터 비밀번호',
   'create.next':
-    '다음으로 주소 확인용 코드를 이메일로 보내 드리고, 그다음 복구 키를 저장합니다. 비밀번호를 잊었을 때 돌아오는 유일한 방법입니다.',
+    '다음으로 주소 확인용 코드를 이메일로 보내 드립니다. 복구 키를 저장하라는 안내도 받게 됩니다. 비밀번호를 잊었을 때 돌아오는 유일한 방법입니다.',
   'create.agree': '계정을 만들면 <link>개인정보처리방침</link>에 동의하는 것입니다.',
   'create.haveAccount': '이미 계정이 있나요?',
   'signin.subtitle': '이 기기에 이미 있는 코드는 계정에 추가됩니다.',

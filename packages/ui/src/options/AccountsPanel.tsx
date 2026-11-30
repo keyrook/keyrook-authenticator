@@ -14,6 +14,7 @@ import {
   liveItems,
   parseRecoveryCodesText,
   passholdLinkShown,
+  restorableDeleted,
   sortItems,
   type FamilyVaultRef,
   type Group,
@@ -99,15 +100,21 @@ export function AccountsPanel({
   // An entry with no key is the deletion of an account this vault never had,
   // which builds before 0.4 kept: nothing in it to bring back, so it is not
   // offered — restoring one made an account with no codes on every device.
+  // Nor is one whose code is still live elsewhere here, as a code moved into
+  // a shared vault is: it read as deleted, and Restore made a second account.
   const deleted = useMemo(
     () =>
       canEditHere
-        ? sourceItems
-            .filter((item) => item.deletedAt !== null && isValidBase32(item.secret))
-            .sort((a, b) => b.deletedAt! - a.deletedAt!)
+        ? restorableDeleted(
+            sourceItems.filter((item) => item.deletedAt !== null && isValidBase32(item.secret)),
+            data,
+          ).sort((a, b) => b.deletedAt! - a.deletedAt!)
         : [],
-    [canEditHere, sourceItems],
+    [canEditHere, sourceItems, data],
   );
+  // Signed in, the removal reaches the other devices at their next sync; not
+  // signed in, there are none yet, and it waits for sync to be switched on.
+  const synced = Boolean(data.account.email) && data.account.plan === 'synced';
 
   return (
     <>
@@ -285,7 +292,7 @@ export function AccountsPanel({
       {deleted.length > 0 && (
         <Section
           title={t('accounts.deleted.title')}
-          description={t('accounts.deleted.description')}
+          description={t(synced ? 'accounts.deleted.descriptionSynced' : 'accounts.deleted.description')}
         >
           <ul>
             {deleted.map((item) => (

@@ -553,6 +553,8 @@ export const zhTW: Dictionary = {
   'accounts.deleted.title': '最近刪除',
   'accounts.deleted.description':
     '保留下來，讓其他裝置在開啟同步後得知這些刪除。誤刪的項目可以還原。',
+  'accounts.deleted.descriptionSynced':
+    '保留下來，讓你的其他裝置在下次同步時得知這些刪除。誤刪的項目可以還原。',
   'accounts.deleted.on': '於 {date} 刪除',
   'accounts.restore': '還原',
   'common.close': '關閉',
@@ -785,6 +787,7 @@ export const zhTW: Dictionary = {
   'kit.vaultOnly': '能開啟這個保管庫，但無法開啟你的帳號',
   'kit.issued': '已建立復原金鑰',
   'kit.pendingBanner': '請儲存復原金鑰，以便在此裝置遺失或忘記密碼時重新登入你的帳戶。',
+  'kit.pendingBannerDevice': '請儲存復原金鑰，以便在此裝置遺失時重新登入你的帳戶。',
   'kit.saveKey': '儲存復原金鑰',
   'kit.issueNew': '重新建立一把',
   'kit.create': '建立復原金鑰',
@@ -808,6 +811,7 @@ export const zhTW: Dictionary = {
     '移除後，不論在這部裝置、你的其他裝置或你的帳號上，密碼都是唯一的進入方式。',
   'kit.reauth':
     '復原金鑰能讓裝置進入你的帳號，所以 {provider} 會先要求你再登入一次。',
+  'kit.reauthPassword': '密碼是進入你帳號的另一條途徑，所以 {provider} 會先要求你再登入一次。',
   'kit.passwordHint': '復原金鑰可以重設你的帳號，所以變更它需要你的密碼。',
   'kit.removeConfirm': '移除復原金鑰',
   'kit.createConfirm': '建立金鑰',
@@ -871,6 +875,7 @@ export const zhTW: Dictionary = {
   'account.checkUnderSecurity': '在「安全性」中檢查',
   'accountPage.open': '開啟帳戶頁面',
   'accountPage.recoveryKey': '已登入保險箱的復原金鑰屬於 Keyrook 帳戶，在帳戶頁面上建立和變更。',
+  'accountPage.recoveryKeyHere': '已登入保險箱的復原金鑰屬於 Keyrook 帳戶，適用於所有 Keyrook 應用程式。新的復原金鑰在這裡建立。',
   'accountPage.sheetProtects': '帳戶的復原金鑰保護著 Keyrook Authenticator',
   'accountPage.sheetUnknown': '尚不清楚它是否保護 Keyrook Authenticator',
   'secondStep.title': '還差一步',
@@ -959,7 +964,7 @@ export const zhTW: Dictionary = {
   'create.password': '密碼',
   'create.master': '主密碼',
   'create.next':
-    '接下來，我們會寄送驗證碼以確認地址，接著你要保存復原金鑰，那是你忘記密碼時唯一的回來方法。',
+    '接下來，我們會寄送驗證碼以確認地址。你也會被要求保存復原金鑰，那是你忘記密碼時唯一的回來方法。',
   'create.agree': '建立帳號即表示你同意<link>隱私權政策</link>。',
   'create.haveAccount': '已經有帳號了嗎？',
   'signin.subtitle': '這部裝置上已有的驗證碼會加入你的帳號。',

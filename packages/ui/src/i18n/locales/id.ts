@@ -500,6 +500,8 @@ export const id: Dictionary = {
   'accounts.deleted.title': 'Baru dihapus',
   'accounts.deleted.description':
     'Disimpan agar perangkat lain tahu tentang penghapusan setelah sinkronisasi dinyalakan. Pulihkan apa pun yang terhapus tidak sengaja.',
+  'accounts.deleted.descriptionSynced':
+    'Disimpan agar perangkat Anda yang lain tahu tentang penghapusan saat sinkronisasi berikutnya. Pulihkan apa pun yang terhapus tidak sengaja.',
   'accounts.deleted.on': 'Dihapus {date}',
   'accounts.restore': 'Pulihkan',
   'common.close': 'Tutup',
@@ -718,6 +720,7 @@ export const id: Dictionary = {
   'kit.vaultOnly': 'Membuka brankas ini, tetapi tidak akun Anda',
   'kit.issued': 'Kunci pemulihan sudah dibuat',
   'kit.pendingBanner': 'Simpan kunci pemulihan Anda agar tetap bisa masuk kembali ke akun jika perangkat ini hilang atau Anda lupa kata sandi.',
+  'kit.pendingBannerDevice': 'Simpan kunci pemulihan Anda agar tetap bisa masuk kembali ke akun jika perangkat ini hilang.',
   'kit.saveKey': 'Simpan kunci pemulihan',
   'kit.issueNew': 'Buat yang baru',
   'kit.create': 'Buat kunci pemulihan',
@@ -735,6 +738,7 @@ export const id: Dictionary = {
   'kit.removePasswordSignedIn':
     'Menghapusnya membuat kata sandi Anda satu-satunya jalan masuk — di perangkat ini, perangkat Anda yang lain, dan akun Anda.',
   'kit.reauth': 'Kunci pemulihan bisa memasukkan perangkat ke akun Anda, jadi {provider} meminta Anda masuk sekali lagi terlebih dahulu.',
+  'kit.reauthPassword': 'Kata sandi adalah satu jalan lagi untuk masuk ke akun Anda, jadi {provider} meminta Anda masuk sekali lagi terlebih dahulu.',
   'kit.passwordHint': 'Kunci pemulihan bisa mereset akun Anda, jadi mengubahnya memerlukan kata sandi.',
   'kit.removeConfirm': 'Hapus kunci pemulihan',
   'kit.createConfirm': 'Buat kuncinya',
@@ -792,6 +796,7 @@ export const id: Dictionary = {
   'account.checkUnderSecurity': 'Periksa di Keamanan',
   'accountPage.open': 'Buka halaman akun',
   'accountPage.recoveryKey': 'Kunci pemulihan brankas yang sedang masuk adalah milik akun Keyrook. Kunci ini dibuat dan diubah di halaman akun.',
+  'accountPage.recoveryKeyHere': 'Kunci pemulihan brankas yang sedang masuk adalah milik akun Keyrook, untuk setiap aplikasi Keyrook. Kunci baru dibuat di sini.',
   'accountPage.sheetProtects': 'Kunci pemulihan akun melindungi Keyrook Authenticator',
   'accountPage.sheetUnknown': 'Belum diketahui apakah melindungi Keyrook Authenticator',
   'secondStep.title': 'Satu langkah lagi',
@@ -874,7 +879,7 @@ export const id: Dictionary = {
   'create.password': 'Kata sandi',
   'create.master': 'Kata sandi utama',
   'create.next':
-    'Berikutnya, kami mengirim kode lewat email untuk mengonfirmasi alamat, lalu Anda menyimpan kunci pemulihan — satu-satunya jalan kembali jika Anda lupa kata sandi.',
+    'Berikutnya, kami mengirim kode lewat email untuk mengonfirmasi alamat. Anda juga akan diminta menyimpan kunci pemulihan — satu-satunya jalan kembali jika Anda lupa kata sandi.',
   'create.agree': 'Membuat akun berarti menyetujui <link>kebijakan privasi</link>.',
   'create.haveAccount': 'Sudah punya akun?',
   'signin.subtitle': 'Kode yang sudah ada di perangkat ini ditambahkan ke akun Anda.',

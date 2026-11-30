@@ -6,6 +6,7 @@
  * Personal-only fields (`groupId`, `inPasshold`) are stripped on shared items
  * so personal groups and personal Passhold links never leak into shared vaults.
  */
+import { canonicalSecret } from '../util/base32.js';
 import { newId } from '../util/id.js';
 import {
   normalizeRecoveryCodes,
@@ -199,6 +200,31 @@ export function moveItemToFamily(data: VaultData, id: string, orgId: string, vau
   };
   const withShared = addFamilyItems(data, orgId, vaultId, [shared]);
   return deleteItem(withShared, source.id);
+}
+
+/**
+ * The deleted accounts worth offering back: those whose code is not live
+ * anywhere else in this vault, personal or shared. Moving a code into a shared
+ * vault deletes the personal copy, so that every device drops it; offering that
+ * copy back would only make a second account for a code that is still there,
+ * one line further down. If the live copy goes too, the deleted one is offered
+ * again: nothing is dropped, only not offered twice.
+ */
+export function restorableDeleted(deleted: readonly VaultItem[], data: Pick<VaultData, 'items' | 'families'>): VaultItem[] {
+  const live = new Set<string>();
+  for (const item of data.items) if (item.deletedAt === null) live.add(codeOf(item));
+  for (const { item } of allLiveFamilyItems(data)) live.add(codeOf(item));
+  return deleted.filter((item) => !live.has(codeOf(item)));
+}
+
+/** One code however its key was written: spaces, case and padding aside. */
+function codeOf(item: Pick<VaultItem, 'type' | 'secret'>): string {
+  try {
+    return `${item.type}:${canonicalSecret(item.secret)}`;
+  } catch {
+    // Not base32: compared as written, which still tells it from any real key.
+    return `${item.type}:${item.secret}`;
+  }
 }
 
 /** Clear departure notices for a family once the person has acknowledged them. */

@@ -568,6 +568,8 @@ export const de: Dictionary = {
   'accounts.deleted.title': 'Kürzlich gelöscht',
   'accounts.deleted.description':
     'Aufbewahrt, damit andere Geräte von der Löschung erfahren, sobald die Synchronisierung eingeschaltet ist. Stellen Sie versehentlich Entferntes wieder her.',
+  'accounts.deleted.descriptionSynced':
+    'Aufbewahrt, damit Ihre anderen Geräte bei der nächsten Synchronisierung von der Löschung erfahren. Stellen Sie versehentlich Entferntes wieder her.',
   'accounts.deleted.on': 'Gelöscht am {date}',
   'accounts.restore': 'Wiederherstellen',
   'common.close': 'Schließen',
@@ -807,7 +809,8 @@ export const de: Dictionary = {
   'kit.none': 'Noch kein Wiederherstellungsschlüssel',
   'kit.vaultOnly': 'Öffnet diesen Tresor, aber nicht Ihr Konto',
   'kit.issued': 'Ein Wiederherstellungsschlüssel wurde ausgestellt',
-  'kit.pendingBanner': 'Speichere deinen Wiederherstellungsschlüssel, damit du wieder auf dein Konto zugreifen kannst, falls dieses Gerät verloren geht oder du dein Passwort vergisst.',
+  'kit.pendingBanner': 'Speichern Sie Ihren Wiederherstellungsschlüssel, damit Sie wieder auf Ihr Konto zugreifen können, falls dieses Gerät verloren geht oder Sie Ihr Passwort vergessen.',
+  'kit.pendingBannerDevice': 'Speichern Sie Ihren Wiederherstellungsschlüssel, damit Sie wieder in Ihr Konto kommen, falls dieses Gerät verloren geht.',
   'kit.saveKey': 'Wiederherstellungsschlüssel speichern',
   'kit.issueNew': 'Neuen ausstellen',
   'kit.create': 'Wiederherstellungsschlüssel erstellen',
@@ -831,6 +834,7 @@ export const de: Dictionary = {
     'Ohne ihn bleibt Ihr Passwort der einzige Zugang – auf diesem Gerät, Ihren anderen Geräten und zu Ihrem Konto.',
   'kit.reauth':
     'Ein Wiederherstellungsschlüssel kann ein Gerät in Ihr Konto lassen, deshalb bittet {provider} Sie zuerst, sich noch einmal anzumelden.',
+  'kit.reauthPassword': 'Ein Passwort ist ein weiterer Weg in Ihr Konto, deshalb bittet {provider} Sie zuerst, sich noch einmal anzumelden.',
   'kit.passwordHint':
     'Ein Wiederherstellungsschlüssel kann Ihr Konto zurücksetzen, deshalb braucht seine Änderung Ihr Passwort.',
   'kit.removeConfirm': 'Wiederherstellungsschlüssel entfernen',
@@ -897,6 +901,7 @@ export const de: Dictionary = {
   'account.checkUnderSecurity': 'Unter „Sicherheit“ prüfen',
   'accountPage.open': 'Kontoseite öffnen',
   'accountPage.recoveryKey': 'Der Wiederherstellungsschlüssel eines angemeldeten Tresors ist der des Keyrook-Kontos. Er wird auf der Kontoseite erstellt und geändert.',
+  'accountPage.recoveryKeyHere': 'Der Wiederherstellungsschlüssel eines angemeldeten Tresors ist der des Keyrook-Kontos, für jede Keyrook-App. Ein neuer wird hier erstellt.',
   'accountPage.sheetProtects': 'Der Wiederherstellungsschlüssel des Kontos schützt Keyrook Authenticator',
   'accountPage.sheetUnknown': 'Noch nicht bekannt, ob er Keyrook Authenticator schützt',
   'secondStep.title': 'Noch ein Schritt',
@@ -987,7 +992,7 @@ export const de: Dictionary = {
   'create.password': 'Passwort',
   'create.master': 'Master-Passwort',
   'create.next':
-    'Als Nächstes schicken wir Ihnen einen Code zur Bestätigung der Adresse, dann speichern Sie einen Wiederherstellungsschlüssel – der einzige Weg zurück, wenn Sie das Passwort vergessen.',
+    'Als Nächstes schicken wir Ihnen einen Code zur Bestätigung der Adresse. Außerdem werden Sie gebeten, einen Wiederherstellungsschlüssel zu speichern – der einzige Weg zurück, wenn Sie das Passwort vergessen.',
   'create.agree': 'Mit der Erstellung eines Kontos stimmen Sie der <link>Datenschutzerklärung</link> zu.',
   'create.haveAccount': 'Sie haben bereits ein Konto?',
   'signin.subtitle': 'Codes, die schon auf diesem Gerät sind, kommen zu Ihrem Konto hinzu.',

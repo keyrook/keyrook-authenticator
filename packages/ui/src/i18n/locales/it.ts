@@ -566,6 +566,8 @@ export const it: Dictionary = {
   'accounts.deleted.title': 'Eliminati di recente',
   'accounts.deleted.description':
     'Conservati perché gli altri dispositivi vengano a sapere della rimozione una volta attivata la sincronizzazione. Ripristina ciò che hai rimosso per errore.',
+  'accounts.deleted.descriptionSynced':
+    'Conservati perché gli altri tuoi dispositivi vengano a sapere della rimozione alla prossima sincronizzazione. Ripristina ciò che hai rimosso per errore.',
   'accounts.deleted.on': 'Eliminato il {date}',
   'accounts.restore': 'Ripristina',
   'common.close': 'Chiudi',
@@ -806,6 +808,7 @@ export const it: Dictionary = {
   'kit.vaultOnly': 'Apre questa cassaforte, ma non il tuo account',
   'kit.issued': 'È stata creata una chiave di recupero',
   'kit.pendingBanner': 'Salva la chiave di recupero per poter rientrare nel tuo account se perdi questo dispositivo o dimentichi la password.',
+  'kit.pendingBannerDevice': 'Salva la chiave di recupero per poter rientrare nel tuo account se perdi questo dispositivo.',
   'kit.saveKey': 'Salva la chiave di recupero',
   'kit.issueNew': 'Creane una nuova',
   'kit.create': 'Crea una chiave di recupero',
@@ -829,6 +832,7 @@ export const it: Dictionary = {
     'Rimuovendola, la tua password resta l’unico modo per entrare: su questo dispositivo, sugli altri dispositivi e nel tuo account.',
   'kit.reauth':
     'Una chiave di recupero può far entrare un dispositivo nel tuo account, quindi {provider} ti chiede prima di accedere ancora una volta.',
+  'kit.reauthPassword': 'Una password è un altro modo per entrare nel tuo account, quindi {provider} ti chiede prima di accedere ancora una volta.',
   'kit.passwordHint': 'Una chiave di recupero può reimpostare il tuo account, quindi cambiarla richiede la password.',
   'kit.removeConfirm': 'Rimuovi la chiave di recupero',
   'kit.createConfirm': 'Crea la chiave',
@@ -894,6 +898,7 @@ export const it: Dictionary = {
   'account.checkUnderSecurity': 'Controllala in Sicurezza',
   'accountPage.open': 'Apri la pagina dell’account',
   'accountPage.recoveryKey': 'La chiave di recupero di una cassaforte connessa è quella dell’account Keyrook. Si crea e si cambia nella pagina dell’account.',
+  'accountPage.recoveryKeyHere': 'La chiave di recupero di una cassaforte connessa è quella dell’account Keyrook, per tutte le app Keyrook. Una nuova si crea qui.',
   'accountPage.sheetProtects': 'La chiave di recupero dell’account protegge Keyrook Authenticator',
   'accountPage.sheetUnknown': 'Non si sa ancora se protegge Keyrook Authenticator',
   'secondStep.title': 'Ancora un passaggio',
@@ -983,7 +988,7 @@ export const it: Dictionary = {
   'create.password': 'Password',
   'create.master': 'Password principale',
   'create.next':
-    'Poi ti mandiamo un codice per confermare l’indirizzo, e salvi una chiave di recupero: l’unica via per rientrare se dimentichi la password.',
+    'Poi ti mandiamo un codice per confermare l’indirizzo. Ti chiederemo anche di salvare una chiave di recupero: l’unica via per rientrare se dimentichi la password.',
   'create.agree': 'Creare un account significa accettare l’<link>informativa sulla privacy</link>.',
   'create.haveAccount': 'Hai già un account?',
   'signin.subtitle': 'I codici già presenti su questo dispositivo vengono aggiunti al tuo account.',

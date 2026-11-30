@@ -567,6 +567,8 @@ export const nl: Dictionary = {
   'accounts.deleted.title': 'Onlangs verwijderd',
   'accounts.deleted.description':
     'Bewaard zodat andere apparaten van de verwijdering horen zodra synchronisatie aanstaat. Herstel wat je per ongeluk hebt verwijderd.',
+  'accounts.deleted.descriptionSynced':
+    'Bewaard zodat je andere apparaten bij hun volgende synchronisatie van de verwijdering horen. Herstel wat je per ongeluk hebt verwijderd.',
   'accounts.deleted.on': 'Verwijderd op {date}',
   'accounts.restore': 'Herstellen',
   'common.close': 'Sluiten',
@@ -807,6 +809,7 @@ export const nl: Dictionary = {
   'kit.vaultOnly': 'Opent deze kluis, maar niet je account',
   'kit.issued': 'Er is een herstelsleutel gemaakt',
   'kit.pendingBanner': 'Bewaar je herstelsleutel zodat je weer bij je account kunt als je dit apparaat kwijtraakt of je wachtwoord vergeet.',
+  'kit.pendingBannerDevice': 'Bewaar je herstelsleutel zodat je weer bij je account kunt als je dit apparaat kwijtraakt.',
   'kit.saveKey': 'Herstelsleutel opslaan',
   'kit.issueNew': 'Een nieuwe maken',
   'kit.create': 'Herstelsleutel maken',
@@ -830,6 +833,7 @@ export const nl: Dictionary = {
     'Zonder sleutel blijft je wachtwoord de enige toegang: op dit apparaat, je andere apparaten en je account.',
   'kit.reauth':
     'Een herstelsleutel kan een apparaat in je account laten, dus {provider} vraagt je eerst nog één keer in te loggen.',
+  'kit.reauthPassword': 'Een wachtwoord is nog een weg naar je account, dus {provider} vraagt je eerst nog één keer in te loggen.',
   'kit.passwordHint': 'Een herstelsleutel kan je account herstellen, dus voor het wijzigen ervan is je wachtwoord nodig.',
   'kit.removeConfirm': 'Herstelsleutel verwijderen',
   'kit.createConfirm': 'Sleutel maken',
@@ -895,6 +899,7 @@ export const nl: Dictionary = {
   'account.checkUnderSecurity': 'Controleren onder Beveiliging',
   'accountPage.open': 'Accountpagina openen',
   'accountPage.recoveryKey': 'De herstelsleutel van een aangemelde kluis is die van het Keyrook-account. Je maakt en wijzigt hem op de accountpagina.',
+  'accountPage.recoveryKeyHere': 'De herstelsleutel van een aangemelde kluis is die van het Keyrook-account, voor elke Keyrook-app. Een nieuwe maak je hier.',
   'accountPage.sheetProtects': 'De herstelsleutel van het account beschermt Keyrook Authenticator',
   'accountPage.sheetUnknown': 'Nog niet bekend of hij Keyrook Authenticator beschermt',
   'secondStep.title': 'Nog één stap',
@@ -984,7 +989,7 @@ export const nl: Dictionary = {
   'create.password': 'Wachtwoord',
   'create.master': 'Hoofdwachtwoord',
   'create.next':
-    'Daarna mailen we je een code om het adres te bevestigen, en bewaar je een herstelsleutel: de enige weg terug als je het wachtwoord vergeet.',
+    'Daarna mailen we je een code om het adres te bevestigen. Je wordt ook gevraagd een herstelsleutel te bewaren: de enige weg terug als je het wachtwoord vergeet.',
   'create.agree': 'Door een account te maken ga je akkoord met het <link>privacybeleid</link>.',
   'create.haveAccount': 'Heb je al een account?',
   'signin.subtitle': 'Codes die al op dit apparaat staan, worden aan je account toegevoegd.',
