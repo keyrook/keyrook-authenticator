@@ -55,6 +55,7 @@ import {
   type OwnerProof,
   type PairingSummary,
   type ProviderTicket,
+  type SealedBox,
   type SignInProvider,
   type UnlockedVault,
   type VaultData,
@@ -96,6 +97,26 @@ const OFFER_KEY = 'authx.providerOffer';
 
 type StoredKeys = Awaited<ReturnType<typeof exportPairingKeys>>;
 
+/**
+ * A request to join, as this browser holds it while it waits. The server says
+ * who approved and hands the wrap over, and it is not trusted to say either
+ * honestly: the approver key is kept from the poll that first named it — the
+ * one the shown code is over — and any later answer naming another ends the
+ * request. The wrap is kept because the server hands it over once; it opens
+ * only with the kept key, and only once the person has said here that the
+ * codes match.
+ */
+interface HeldPairing {
+  id: string;
+  keys: StoredKeys;
+  /** The approver key the code shown here is over. */
+  approverKey?: string;
+  /** The data key, wrapped for this browser's pairing key; not opened until `confirmed`. */
+  wrap?: SealedBox;
+  /** The person said, on this browser, that the other device shows the same code. */
+  confirmed?: boolean;
+}
+
 /** A provider sign-in that has not finished: an account to create, or one to join. */
 export type ProviderPending =
   | { kind: 'signup'; provider: SignInProvider; email: string; signupToken: string }
@@ -104,7 +125,7 @@ export type ProviderPending =
       /** Unknown when a passkey signed in and the session named no provider: nothing to say, and nothing to ask, of one. */
       provider?: SignInProvider | undefined;
       email: string;
-      pairing?: { id: string; keys: StoredKeys };
+      pairing?: HeldPairing;
       /** A passkey signed in, and opened nothing here (passkey.ts): said on the page, so it reads why. */
       byPasskey?: boolean;
       /** Other live Authenticator sessions reported by GET /account/keys; 0 means no other device can approve. */
@@ -591,23 +612,63 @@ export async function requestPairing(unlocked: UnlockedVault, password?: string)
 
 export type PairingProgress =
   | { state: 'waiting' }
-  | { state: 'compare'; code: string }
+  /** Both devices show `code`; `confirmed` once the person has said so here. */
+  | { state: 'compare'; code: string; confirmed: boolean }
   | { state: 'joined'; file: VaultFile; dataKey: CryptoKey; data: VaultData };
 
-export async function pollPairing(unlocked: UnlockedVault, password?: string): Promise<PairingProgress> {
+type Joining = Extract<ProviderPending, { kind: 'join' }>;
+
+/** The request this browser is waiting on, with what it has kept of it. */
+async function heldPairing(unlocked: UnlockedVault, password: string | undefined) {
   const pending = await pendingProvider();
   if (pending?.kind !== 'join' || !pending.pairing) fail('error.nothingWaiting');
-  // Before asking: the server hands the approved key over once, and a vault
-  // that then could not take it would have to ask the other browser again.
+  // Before asking: a vault that cannot take the key once it opens would have
+  // to ask the other browser all over again.
   if (unlocked.file.protection.mode === 'passphrase' && !password) {
     fail('error.joinNeedsMasterPassword');
   }
-  const { id } = pending.pairing;
-  const keys = await importPairingKeys(pending.pairing.keys);
+  return { pending, pairing: pending.pairing };
+}
+
+/**
+ * The server answered for another approver than the one whose code was shown,
+ * or opened a wrap with nothing in it: the request ends here and on the
+ * server, and nothing it carried is opened.
+ */
+async function forged(pending: Joining, id: string): Promise<never> {
+  await setPending({ ...pending, pairing: undefined });
+  await adapter().denyPairing(id).catch(() => {});
+  fail('error.pairingForgedAsk');
+}
+
+/**
+ * Opens the kept wrap with the kept approver key — never one the server names
+ * later — once the person has said here that the codes match.
+ */
+async function openHeld(unlocked: UnlockedVault, pending: Joining, pairing: HeldPairing, password: string | undefined) {
+  const { approverKey } = pairing;
+  if (approverKey === undefined) fail('error.nothingWaiting');
+  const keys = await importPairingKeys(pairing.keys);
+  const code = await pairingCode(pairing.id, keys.publicKey, approverKey);
+  if (!pairing.confirmed || !pairing.wrap) return { state: 'compare' as const, code, confirmed: Boolean(pairing.confirmed) };
+  let dataKey: CryptoKey;
+  try {
+    dataKey = await unwrapPairedDataKey(keys, pairing.id, approverKey, pairing.wrap);
+  } catch (error) {
+    if (error instanceof DecryptionError) return forged(pending, pairing.id);
+    throw error;
+  }
+  return { state: 'joined' as const, ...(await adopt(unlocked, pending, dataKey, password)) };
+}
+
+export async function pollPairing(unlocked: UnlockedVault, password?: string): Promise<PairingProgress> {
+  const { pending, pairing } = await heldPairing(unlocked, password);
+  // Already handed over: the server has forgotten it, and has nothing more to say.
+  if (pairing.wrap) return openHeld(unlocked, pending, pairing, password);
 
   let status;
   try {
-    status = await adapter().pairingStatus(id);
+    status = await adapter().pairingStatus(pairing.id);
   } catch (error) {
     if (error instanceof SyncHttpError && error.code === 'not_found') {
       await setPending({ ...pending, pairing: undefined });
@@ -615,21 +676,47 @@ export async function pollPairing(unlocked: UnlockedVault, password?: string): P
     }
     throw error;
   }
-  if (status.status === 'waiting' || !status.approverKey) return { state: 'waiting' };
-  const code = await pairingCode(id, keys.publicKey, status.approverKey);
-  if (status.status === 'accepted' || !status.wrap) return { state: 'compare', code };
-
-  let dataKey: CryptoKey;
-  try {
-    dataKey = await unwrapPairedDataKey(keys, id, status.approverKey, status.wrap);
-  } catch (error) {
-    if (error instanceof DecryptionError) {
-      await setPending({ ...pending, pairing: undefined });
-      fail('error.pairingForgedAsk');
-    }
-    throw error;
+  // Once a code is shown, the approver it is over is the only one: a server
+  // that names another, or none, is answering for someone else. An honest one
+  // never does — a request is accepted once, and a denied one is gone.
+  if (pairing.approverKey !== undefined && status.approverKey !== pairing.approverKey) {
+    return forged(pending, pairing.id);
   }
-  return { state: 'joined', ...(await adopt(unlocked, pending, dataKey, password)) };
+  if (status.status === 'waiting' || !status.approverKey) return { state: 'waiting' };
+
+  const held: HeldPairing = {
+    ...pairing,
+    approverKey: status.approverKey,
+    ...(status.status === 'approved' && status.wrap ? { wrap: status.wrap } : {}),
+  };
+  // Kept before the code is shown: it is the code's key from here on.
+  if (held.approverKey !== pairing.approverKey || held.wrap !== pairing.wrap) {
+    await setPending({ ...pending, pairing: held });
+  }
+  return openHeld(unlocked, pending, held, password);
+}
+
+/**
+ * The person's answer, on this browser, to whether the other device shows the
+ * code this one does. Yes opens the wrap if it is here, or waits for it; no
+ * ends the request on the server too.
+ */
+export async function confirmPairing(
+  unlocked: UnlockedVault,
+  matches: boolean,
+  password?: string,
+): Promise<PairingProgress | null> {
+  const { pending, pairing } = await heldPairing(unlocked, password);
+  // Nothing has been shown to say yes to.
+  if (pairing.approverKey === undefined) fail('error.nothingWaiting');
+  if (!matches) {
+    await setPending({ ...pending, pairing: undefined });
+    await adapter().denyPairing(pairing.id).catch(() => {});
+    return null;
+  }
+  const held: HeldPairing = { ...pairing, confirmed: true };
+  await setPending({ ...pending, pairing: held });
+  return openHeld(unlocked, pending, held, password);
 }
 
 /**

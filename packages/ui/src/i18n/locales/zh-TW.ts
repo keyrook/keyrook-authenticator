@@ -1038,6 +1038,9 @@ export const zhTW: Dictionary = {
   'join.step2': '確認那裡顯示的代碼和這個頁面相同，然後核准。',
   'join.askAgain': '重新要求',
   'join.compare': '另一個裝置也會顯示代碼。只有完全相同時，才在那裡核准。',
+  'join.question': '另一個裝置顯示的代碼和這個完全相同嗎？相同才繼續。',
+  'join.matches': '相符',
+  'join.mismatch': '已停止，沒有接收任何內容。請重新要求，兩個裝置顯示相同的代碼時才繼續。',
   'join.waiting': '正在等待另一個裝置…',
   'join.noOther': '沒有其他裝置了嗎？',
   'join.useKey': '使用復原金鑰',
@@ -1187,4 +1190,5 @@ export const zhTW: Dictionary = {
   'error.nfc.tagLost': '安全金鑰移開過快。請保持穩定後重試。',
   'error.nfc.cancelled': '已取消掃描安全金鑰。',
   'error.nfc.failed': '無法從安全金鑰讀取驗證碼，請重試。',
+  'ios.cameraPurpose': '用來掃描網站為設定兩步驟驗證而顯示的 QR 碼。相機看到的內容絕不會離開手機。',
 };

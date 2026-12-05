@@ -243,6 +243,12 @@ export type Request =
    */
   | { type: 'pairing/request'; password?: string }
   | { type: 'pairing/poll'; password?: string }
+  /**
+   * The person's answer, on the asking device, to whether the other device
+   * shows the same code. Nothing that arrived is opened before a yes; a no
+   * ends the request.
+   */
+  | { type: 'pairing/confirm'; matches: boolean; password?: string }
   /** Joining with the recovery key, when no other browser is left. */
   | { type: 'pairing/recover'; recoveryKey: string; password?: string }
   /** Approving: the browsers asking to join this account. */
@@ -402,8 +408,11 @@ export interface SecondStepAsked {
 
 export type PairingPoll =
   | { state: 'waiting' }
-  /** Accepted on the other browser: both now show this code. */
-  | { state: 'compare'; code: string }
+  /**
+   * Accepted on the other browser: both now show this code. `confirmed` once
+   * the person has said here that they match; the key opens only after that.
+   */
+  | { state: 'compare'; code: string; confirmed: boolean }
   | ({ state: 'joined' } & SignInResult);
 
 type PairingResponseFor<R extends Request> = R extends { type: 'provider/offered' }
@@ -422,6 +431,8 @@ type PairingResponseFor<R extends Request> = R extends { type: 'provider/offered
           ? { id: string }
           : R extends { type: 'pairing/poll' }
             ? PairingPoll
+            : R extends { type: 'pairing/confirm' }
+              ? PairingPoll | undefined
             : R extends { type: 'pairing/recover' }
               ? SignInResult
               : R extends { type: 'pairing/list' }

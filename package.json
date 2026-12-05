@@ -16,6 +16,7 @@
     "zip": "npm run zip -w @authx/extension",
     "typecheck": "tsc -b --pretty",
     "test": "vitest run",
+    "browsers": "node scripts/browsers.mjs",
     "brand": "node scripts/sync-brand.mjs",
     "brand:check": "node scripts/sync-brand.mjs --check"
   },

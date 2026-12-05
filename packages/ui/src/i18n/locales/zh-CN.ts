@@ -895,6 +895,9 @@ export const zhCN: Dictionary = {
   'join.step2': '确认它显示的验证码与此页面相同，然后批准。',
   'join.askAgain': '重新请求',
   'join.compare': '另一台设备也会显示一个验证码。只有完全一致时才在那边批准。',
+  'join.question': '另一台设备显示的验证码和这个完全一致吗？一致才继续。',
+  'join.matches': '一致',
+  'join.mismatch': '已停止，没有接收任何内容。请重新请求，两台设备显示相同的验证码时才继续。',
   'join.waiting': '正在等待另一台设备…',
   'join.noOther': '没有其他设备了？',
   'join.useKey': '使用恢复密钥',
@@ -1044,4 +1047,5 @@ export const zhCN: Dictionary = {
   'error.nfc.tagLost': '安全密钥移开过快。请保持稳定后重试。',
   'error.nfc.cancelled': '已取消扫描安全密钥。',
   'error.nfc.failed': '无法从安全密钥读取验证码，请重试。',
+  'ios.cameraPurpose': '用于扫描网站为设置双重验证而显示的二维码。摄像头看到的内容从不离开手机。',
 };

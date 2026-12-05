@@ -935,6 +935,10 @@ export const fi: Dictionary = {
   'join.step2': 'Tarkista, että se näyttää saman koodin kuin tämä sivu, ja hyväksy.',
   'join.askAgain': 'Pyydä uudelleen',
   'join.compare': 'Toinen laite näyttää myös koodin. Hyväksy siellä vain, jos se on täsmälleen tämä.',
+  'join.question': 'Näyttääkö toinen laite täsmälleen tämän koodin? Jatka vain, jos näyttää.',
+  'join.matches': 'Täsmää',
+  'join.mismatch':
+    'Keskeytetty, mitään ei otettu vastaan. Pyydä uudelleen ja jatka vasta, kun molemmat laitteet näyttävät saman koodin.',
   'join.waiting': 'Odotetaan toista laitetta…',
   'join.noOther': 'Eikö muita laitteita ole jäljellä?',
   'join.useKey': 'Käytä palautusavainta',
@@ -1104,4 +1108,5 @@ export const fi: Dictionary = {
   'error.nfc.tagLost': 'Suojausavain siirrettiin pois liian aikaisin. Pidä se vakaana ja yritä uudelleen.',
   'error.nfc.cancelled': 'Suojausavaimen skannaus peruutettiin.',
   'error.nfc.failed': 'Koodien lukeminen suojausavaimelta epäonnistui. Yritä uudelleen.',
+  'ios.cameraPurpose': 'Sivuston kaksivaiheisen tunnistautumisen määrittämistä varten näyttämän QR-koodin skannaamiseen. Se, mitä kamera näkee, ei koskaan poistu puhelimesta.',
 };

@@ -937,6 +937,10 @@ export const sw: Dictionary = {
   'join.step2': 'Kagua kwamba kinaonyesha msimbo ule ule wa ukurasa huu, kisha uidhinishe.',
   'join.askAgain': 'Omba tena',
   'join.compare': 'Kifaa kingine pia kinaonyesha msimbo. Idhinisha huko tu ikiwa ni huu huu kabisa.',
+  'join.question': 'Je, kifaa kingine kinaonyesha msimbo huu huu kabisa? Endelea tu ikiwa ndivyo.',
+  'join.matches': 'Unalingana',
+  'join.mismatch':
+    'Imesimamishwa, hakuna kilichopokelewa. Omba tena, na uendelee tu vifaa vyote viwili vikionyesha msimbo uleule.',
   'join.waiting': 'Inasubiri kifaa kingine…',
   'join.noOther': 'Huna tena kifaa kingine?',
   'join.useKey': 'Tumia ufunguo wako wa kurejesha',
@@ -1105,4 +1109,5 @@ export const sw: Dictionary = {
   'error.nfc.tagLost': 'Ufunguo uliondolewa haraka sana. Ushikilie thabiti na ujaribu tena.',
   'error.nfc.cancelled': 'Uchanganuzi wa ufunguo wa usalama umeghairiwa.',
   'error.nfc.failed': 'Imeshindwa kusoma misimbo kutoka kwenye ufunguo wa usalama. Jaribu tena.',
+  'ios.cameraPurpose': 'Ili kuchanganua msimbo wa QR ambao tovuti inaonyesha wa kuweka uthibitishaji wa hatua mbili. Kile kamera inachoona hakitoki kamwe nje ya simu.',
 };

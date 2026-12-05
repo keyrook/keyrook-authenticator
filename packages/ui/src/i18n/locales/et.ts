@@ -937,6 +937,10 @@ export const et: Dictionary = {
   'join.step2': 'Kontrollige, et see näitab sama koodi kui see leht, seejärel kinnitage.',
   'join.askAgain': 'Palu uuesti',
   'join.compare': 'Ka teine seade näitab koodi. Kinnitage seal ainult siis, kui see on täpselt see.',
+  'join.question': 'Kas teine seade näitab täpselt seda koodi? Jätkake ainult siis, kui näitab.',
+  'join.matches': 'Klapib',
+  'join.mismatch':
+    'Peatatud, midagi ei võetud vastu. Paluge uuesti ja jätkake alles siis, kui mõlemad seadmed näitavad sama koodi.',
   'join.waiting': 'Teise seadme ootamine…',
   'join.noOther': 'Teist seadet enam pole?',
   'join.useKey': 'Kasutage taastevõtit',
@@ -1105,4 +1109,5 @@ export const et: Dictionary = {
   'error.nfc.tagLost': 'Turvavõti liigutati liiga vara eemale. Hoia seda paigal ja proovi uuesti.',
   'error.nfc.cancelled': 'Turvavõtme skannimine tühistati.',
   'error.nfc.failed': 'Turvavõtmelt koodide lugemine ebaõnnestus. Proovi uuesti.',
+  'ios.cameraPurpose': 'QR-koodi skannimiseks, mida sait näitab kaheastmelise kinnitamise seadistamiseks. See, mida kaamera näeb, ei lahku kunagi telefonist.',
 };

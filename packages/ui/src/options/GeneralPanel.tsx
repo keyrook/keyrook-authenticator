@@ -149,25 +149,27 @@ export function GeneralPanel({ data, mutate }: { data: VaultData; mutate: Mutate
             </SourceLink>
           }
         />
-        <Row
-          label={t('about.rate')}
-          description={t('about.rateWhere', {
-            store: t(storeName(listing.store)),
-          })}
-          control={
-            <a
-              href={listing.url}
-              target="_blank"
-              rel="noreferrer"
-              // Rated from here, the popup has no reason to ask.
-              onClick={() => void updateRating(answered)}
-              className="inline-flex items-center gap-1 text-[13px] font-medium text-neutral-600 hover:text-brand-600 dark:text-neutral-400 dark:hover:text-brand-400"
-            >
-              <StarIcon className="h-3.5 w-3.5 shrink-0" />
-              {t('rate.rate')}
-            </a>
-          }
-        />
+        {listing && (
+          <Row
+            label={t('about.rate')}
+            description={t('about.rateWhere', {
+              store: t(storeName(listing.store)),
+            })}
+            control={
+              <a
+                href={listing.url}
+                target="_blank"
+                rel="noreferrer"
+                // Rated from here, the popup has no reason to ask.
+                onClick={() => void updateRating(answered)}
+                className="inline-flex items-center gap-1 text-[13px] font-medium text-neutral-600 hover:text-brand-600 dark:text-neutral-400 dark:hover:text-brand-400"
+              >
+                <StarIcon className="h-3.5 w-3.5 shrink-0" />
+                {t('rate.rate')}
+              </a>
+            }
+          />
+        )}
         <Row
           label={t('about.report')}
           description={t('about.reportDescription')}

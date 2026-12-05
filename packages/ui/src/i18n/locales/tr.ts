@@ -978,6 +978,10 @@ export const tr: Dictionary = {
   'join.step2': 'Bu sayfayla aynı kodu gösterdiğini kontrol edin, sonra onaylayın.',
   'join.askAgain': 'Yeniden iste',
   'join.compare': 'Diğer cihaz da bir kod gösterir. Yalnızca tam olarak bu kodsa orada onaylayın.',
+  'join.question': 'Diğer cihaz tam olarak bu kodu mu gösteriyor? Yalnızca öyleyse devam edin.',
+  'join.matches': 'Eşleşiyor',
+  'join.mismatch':
+    'Durduruldu, hiçbir şey alınmadı. Yeniden isteyin ve yalnızca iki cihaz da aynı kodu gösterdiğinde devam edin.',
   'join.waiting': 'Başka bir cihaz bekleniyor…',
   'join.noOther': 'Başka cihaz kalmadı mı?',
   'join.useKey': 'Kurtarma anahtarınızı kullanın',
@@ -1148,4 +1152,5 @@ export const tr: Dictionary = {
   'error.nfc.tagLost': 'Güvenlik anahtarı çok erken uzaklaştırıldı. Sabit tutup tekrar deneyin.',
   'error.nfc.cancelled': 'Güvenlik anahtarı taraması iptal edildi.',
   'error.nfc.failed': 'Güvenlik anahtarından kodlar okunamadı. Tekrar deneyin.',
+  'ios.cameraPurpose': 'Bir sitenin iki faktörlü doğrulamayı kurmak için gösterdiği QR kodunu taramak için. Kameranın gördüğü hiçbir zaman telefondan çıkmaz.',
 };

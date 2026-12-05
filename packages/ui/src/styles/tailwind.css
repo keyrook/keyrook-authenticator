@@ -187,6 +187,15 @@
     margin-block: -15px;
   }
 
+  /* So does a button that is a word in a sentence ("Sign in to bring your
+     codes here"): 44px tall, it pushed its line apart from the next. Its
+     padding reaches as far as a link's, and its margin gives the line back. */
+  [data-window='app'] p button:not([role='switch']) {
+    min-height: 0;
+    padding-block: 15px;
+    margin-block: -15px;
+  }
+
   /*
    * A thumb that rests or drags selects nothing, and a tap does not flash the
    * WebView's blue box: an app's screen is not a page to read off. What is

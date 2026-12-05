@@ -959,6 +959,10 @@ export const ro: Dictionary = {
   'join.step2': 'Verificați că arată același cod ca această pagină, apoi aprobați.',
   'join.askAgain': 'Cereți din nou',
   'join.compare': 'Și celălalt dispozitiv arată un cod. Aprobați acolo doar dacă este exact acesta.',
+  'join.question': 'Celălalt dispozitiv arată exact acest cod? Continuați doar dacă da.',
+  'join.matches': 'Se potrivește',
+  'join.mismatch':
+    'Oprit, nu s-a preluat nimic. Cereți din nou și continuați doar când ambele dispozitive arată același cod.',
   'join.waiting': 'Se așteaptă alt dispozitiv…',
   'join.noOther': 'Nu mai aveți alt dispozitiv?',
   'join.useKey': 'Folosiți cheia de recuperare',
@@ -1127,4 +1131,5 @@ export const ro: Dictionary = {
   'error.nfc.tagLost': 'Cheia de securitate a fost îndepărtată prea repede. Ține-o nemișcată și încearcă din nou.',
   'error.nfc.cancelled': 'Scanarea cheii de securitate a fost anulată.',
   'error.nfc.failed': 'Nu s-au putut citi codurile de pe cheia de securitate. Încearcă din nou.',
+  'ios.cameraPurpose': 'Pentru a scana codul QR pe care un site îl afișează pentru configurarea autentificării în doi pași. Ce vede camera nu părăsește niciodată telefonul.',
 };

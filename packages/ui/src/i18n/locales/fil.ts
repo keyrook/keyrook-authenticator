@@ -939,6 +939,10 @@ export const fil: Dictionary = {
   'join.step2': 'Tingnan na pareho ang code na ipinapakita nito at ng page na ito, saka aprubahan.',
   'join.askAgain': 'Humiling ulit',
   'join.compare': 'May ipinapakita ring code ang kabilang device. Aprubahan lang doon kung eksaktong ito iyon.',
+  'join.question': 'Eksaktong ito ba ang code na ipinapakita ng kabilang device? Magpatuloy lang kung oo.',
+  'join.matches': 'Tugma',
+  'join.mismatch':
+    'Itinigil, at walang tinanggap. Humiling ulit, at magpatuloy lang kapag pareho ang code na ipinapakita ng dalawang device.',
   'join.waiting': 'Hinihintay ang kabilang device…',
   'join.noOther': 'Wala ka nang ibang device?',
   'join.useKey': 'Gamitin ang recovery key mo',
@@ -1108,4 +1112,5 @@ export const fil: Dictionary = {
   'error.nfc.tagLost': 'Naihiwalay agad ang security key. Panatilihing nakatapat at subukan muli.',
   'error.nfc.cancelled': 'Kinansela ang pag-scan ng security key.',
   'error.nfc.failed': 'Hindi mabasa ang mga code mula sa security key. Subukan muli.',
+  'ios.cameraPurpose': 'Para i-scan ang QR code na ipinapakita ng isang site para mag-set up ng two-factor authentication. Hindi kailanman lumalabas sa telepono ang nakikita ng camera.',
 };

@@ -939,6 +939,10 @@ export const ca: Dictionary = {
   'join.step2': 'Comproveu que mostri el mateix codi que aquesta pàgina i després aproveu-la.',
   'join.askAgain': 'Torna-ho a demanar',
   'join.compare': 'L’altre dispositiu també mostra un codi. Aproveu-ho allà només si és exactament aquest.',
+  'join.question': 'L’altre dispositiu mostra exactament aquest codi? Continueu només si és així.',
+  'join.matches': 'Coincideix',
+  'join.mismatch':
+    'S’ha aturat i no s’ha pres res. Torneu-ho a demanar i continueu només quan tots dos dispositius mostrin el mateix codi.',
   'join.waiting': 'S’està esperant un altre dispositiu…',
   'join.noOther': 'Ja no teniu cap altre dispositiu?',
   'join.useKey': 'Feu servir la clau de recuperació',
@@ -1109,4 +1113,5 @@ export const ca: Dictionary = {
   'error.nfc.tagLost': 'Has apartat la clau massa aviat. Mantén-la quieta i torna-ho a provar.',
   'error.nfc.cancelled': 'S’ha cancel·lat l’escaneig de la clau.',
   'error.nfc.failed': 'No s’han pogut llegir els codis de la clau de seguretat. Torna-ho a provar.',
+  'ios.cameraPurpose': 'Per escanejar el codi QR que mostra un lloc per configurar l’autenticació en dos passos. El que veu la càmera no surt mai del telèfon.',
 };

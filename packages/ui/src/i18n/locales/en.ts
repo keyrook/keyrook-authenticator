@@ -1083,6 +1083,9 @@ export const en = {
   'join.step2': 'Check it shows the same code as this page, then approve it.',
   'join.askAgain': 'Ask again',
   'join.compare': 'The other device shows a code too. Approve there only if it is exactly this one.',
+  'join.question': 'Does the other device show exactly this code? Go on only if it does.',
+  'join.matches': 'It matches',
+  'join.mismatch': 'Stopped, and nothing was taken. Ask again, and go on only when both devices show the same code.',
   'join.waiting': 'Waiting for another device…',
   'join.noOther': 'No other device left?',
   'join.useKey': 'Use your recovery key',
@@ -1275,6 +1278,11 @@ export const en = {
   'error.nfc.tagLost': 'The security key moved away too soon. Hold it steady and try again.',
   'error.nfc.cancelled': 'Security key scan cancelled.',
   'error.nfc.failed': 'Could not read codes from the security key. Try again.',
+
+  // --- Said by iOS for the app (apps/mobile/scripts/ios-strings.ts) -------------
+  // Under its question for the camera (NSCameraUsageDescription).
+  'ios.cameraPurpose':
+    'To scan the QR code a site shows to set up two-step verification. What the camera sees never leaves the phone.',
 
   // @@UI@@
 } satisfies Record<string, Message>;

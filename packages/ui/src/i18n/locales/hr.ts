@@ -954,6 +954,10 @@ export const hr: Dictionary = {
   'join.step2': 'Provjerite prikazuje li isti kod kao ova stranica pa ga odobrite.',
   'join.askAgain': 'Zatraži ponovno',
   'join.compare': 'I drugi uređaj prikazuje kod. Ondje odobrite samo ako je točno ovaj.',
+  'join.question': 'Prikazuje li drugi uređaj točno ovaj kod? Nastavite samo ako prikazuje.',
+  'join.matches': 'Podudara se',
+  'join.mismatch':
+    'Zaustavljeno, ništa nije preuzeto. Zatražite ponovno i nastavite tek kad oba uređaja prikazuju isti kod.',
   'join.waiting': 'Čeka se drugi uređaj…',
   'join.noOther': 'Nema više drugog uređaja?',
   'join.useKey': 'Upotrijebite ključ za oporavak',
@@ -1121,4 +1125,5 @@ export const hr: Dictionary = {
   'error.nfc.tagLost': 'Sigurnosni ključ je prebrzo maknut. Držite ga mirno i pokušajte ponovno.',
   'error.nfc.cancelled': 'Skeniranje sigurnosnog ključa je otkazano.',
   'error.nfc.failed': 'Nije moguće pročitati kodove sa sigurnosnog ključa. Pokušajte ponovno.',
+  'ios.cameraPurpose': 'Za skeniranje QR koda koji web-stranica prikaže za postavljanje dvofaktorske autentifikacije. Ono što kamera vidi nikad ne napušta telefon.',
 };

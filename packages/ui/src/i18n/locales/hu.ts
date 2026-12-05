@@ -941,6 +941,10 @@ export const hu: Dictionary = {
   'join.step2': 'Ellenőrizd, hogy ugyanazt a kódot mutatja-e, mint ez az oldal, majd hagyd jóvá.',
   'join.askAgain': 'Újbóli kérés',
   'join.compare': 'A másik eszköz is mutat egy kódot. Csak akkor hagyd ott jóvá, ha pontosan ez az.',
+  'join.question': 'Pontosan ezt a kódot mutatja a másik eszköz? Csak akkor folytasd, ha igen.',
+  'join.matches': 'Egyezik',
+  'join.mismatch':
+    'Leállítva, semmit sem vettünk át. Kérd újra, és csak akkor folytasd, ha mindkét eszköz ugyanazt a kódot mutatja.',
   'join.waiting': 'Várakozás egy másik eszközre…',
   'join.noOther': 'Nem maradt másik eszköz?',
   'join.useKey': 'Használd a helyreállítási kulcsot',
@@ -1110,4 +1114,5 @@ export const hu: Dictionary = {
   'error.nfc.tagLost': 'A biztonsági kulcs túl korán elmozdult. Tartsd stabilan és próbáld újra.',
   'error.nfc.cancelled': 'A biztonsági kulcs beolvasása megszakítva.',
   'error.nfc.failed': 'Nem sikerült beolvasni a kódokat a biztonsági kulcsról. Próbáld újra.',
+  'ios.cameraPurpose': 'Annak a QR-kódnak a beolvasásához, amelyet egy oldal a kétlépcsős azonosítás beállításához mutat. Amit a kamera lát, sosem hagyja el a telefont.',
 };

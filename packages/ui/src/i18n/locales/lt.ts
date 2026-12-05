@@ -976,6 +976,10 @@ export const lt: Dictionary = {
   'join.step2': 'Patikrinkite, ar ji rodo tą patį kodą kaip šis puslapis, tada patvirtinkite.',
   'join.askAgain': 'Prašyti dar kartą',
   'join.compare': 'Kitas įrenginys irgi rodo kodą. Ten patvirtinkite tik tada, jei jis lygiai toks pat.',
+  'join.question': 'Ar kitas įrenginys rodo lygiai tokį patį kodą? Tęskite tik jei taip.',
+  'join.matches': 'Sutampa',
+  'join.mismatch':
+    'Sustabdyta, nieko nepriimta. Prašykite dar kartą ir tęskite tik tada, kai abu įrenginiai rodo tą patį kodą.',
   'join.waiting': 'Laukiama kito įrenginio…',
   'join.noOther': 'Kito įrenginio nebeturite?',
   'join.useKey': 'Naudokite atkūrimo raktą',
@@ -1144,4 +1148,5 @@ export const lt: Dictionary = {
   'error.nfc.tagLost': 'Saugos raktas patrauktas per anksti. Laikykite jį ramiai ir bandykite dar kartą.',
   'error.nfc.cancelled': 'Saugos rakto nuskaitymas atšauktas.',
   'error.nfc.failed': 'Nepavyko nuskaityti kodų iš saugos rakto. Bandykite dar kartą.',
+  'ios.cameraPurpose': 'Nuskaityti QR kodą, kurį svetainė rodo dviejų veiksnių autentifikavimui nustatyti. Tai, ką mato kamera, niekada nepalieka telefono.',
 };

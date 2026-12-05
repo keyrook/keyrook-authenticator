@@ -908,6 +908,10 @@ export const ms: Dictionary = {
   'join.step2': 'Semak bahawa ia memaparkan kod yang sama seperti halaman ini, kemudian luluskan.',
   'join.askAgain': 'Minta semula',
   'join.compare': 'Peranti lain juga memaparkan kod. Luluskan di sana hanya jika ia betul-betul yang ini.',
+  'join.question': 'Adakah peranti lain memaparkan kod yang betul-betul sama ini? Teruskan hanya jika ya.',
+  'join.matches': 'Sepadan',
+  'join.mismatch':
+    'Dihentikan, tiada apa-apa diterima. Minta semula, dan teruskan hanya apabila kedua-dua peranti memaparkan kod yang sama.',
   'join.waiting': 'Menunggu peranti lain…',
   'join.noOther': 'Tiada lagi peranti lain?',
   'join.useKey': 'Gunakan kunci pemulihan anda',
@@ -1077,4 +1081,5 @@ export const ms: Dictionary = {
   'error.nfc.tagLost': 'Kunci keselamatan dialihkan terlalu cepat. Pegang stabil dan cuba lagi.',
   'error.nfc.cancelled': 'Imbasan kunci keselamatan dibatalkan.',
   'error.nfc.failed': 'Tidak dapat membaca kod daripada kunci keselamatan. Cuba lagi.',
+  'ios.cameraPurpose': 'Untuk mengimbas kod QR yang dipaparkan laman untuk menyediakan pengesahan dua faktor. Apa yang dilihat kamera tidak pernah keluar dari telefon.',
 };

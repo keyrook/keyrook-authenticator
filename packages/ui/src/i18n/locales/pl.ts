@@ -1062,6 +1062,10 @@ export const pl: Dictionary = {
   'join.step2': 'Sprawdź, czy pokazuje ten sam kod co ta strona, i zatwierdź.',
   'join.askAgain': 'Poproś ponownie',
   'join.compare': 'Drugie urządzenie też pokazuje kod. Zatwierdź tam tylko, jeśli jest dokładnie taki sam.',
+  'join.question': 'Czy drugie urządzenie pokazuje dokładnie ten kod? Kontynuuj tylko wtedy, gdy tak.',
+  'join.matches': 'Zgadza się',
+  'join.mismatch':
+    'Zatrzymano, niczego nie przyjęto. Poproś ponownie i kontynuuj dopiero wtedy, gdy oba urządzenia pokazują ten sam kod.',
   'join.waiting': 'Czekamy na drugie urządzenie…',
   'join.noOther': 'Nie zostało żadne inne urządzenie?',
   'join.useKey': 'Użyj klucza odzyskiwania',
@@ -1233,4 +1237,5 @@ export const pl: Dictionary = {
   'error.nfc.tagLost': 'Klucz został odsunięty zbyt wcześnie. Przytrzymaj go nieruchomo i spróbuj ponownie.',
   'error.nfc.cancelled': 'Anulowano skanowanie klucza bezpieczeństwa.',
   'error.nfc.failed': 'Nie udało się odczytać kodów z klucza bezpieczeństwa. Spróbuj ponownie.',
+  'ios.cameraPurpose': 'Do zeskanowania kodu QR, który serwis pokazuje przy konfigurowaniu uwierzytelniania dwuskładnikowego. To, co widzi aparat, nigdy nie opuszcza telefonu.',
 };

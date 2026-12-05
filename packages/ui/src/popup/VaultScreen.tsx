@@ -140,9 +140,10 @@ export function VaultScreen({
   // move the list under the pointer.
   const [askRating, setAskRating] = useState(false);
   useEffect(() => {
+    if (!host().storeListing()) return;
     void loadRating().then((state) => setAskRating(shouldAsk(state, Date.now())));
   }, []);
-  const countUse = () => updateRating((state) => recordUse(state, Date.now()));
+  const countUse = () => (host().storeListing() ? updateRating((state) => recordUse(state, Date.now())) : Promise.resolve());
 
   // Probing for OTP fields injects the content script, so it only happens when
   // autofill is switched on and only for the tab the user opened the popup on.

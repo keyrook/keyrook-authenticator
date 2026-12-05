@@ -936,6 +936,10 @@ export const no: Dictionary = {
   'join.step2': 'Sjekk at den viser samme kode som denne siden, og godkjenn den.',
   'join.askAgain': 'Spør igjen',
   'join.compare': 'Den andre enheten viser også en kode. Godkjenn der bare hvis den er nøyaktig denne.',
+  'join.question': 'Viser den andre enheten nøyaktig denne koden? Fortsett bare hvis den gjør det.',
+  'join.matches': 'Den stemmer',
+  'join.mismatch':
+    'Stoppet, og ingenting ble tatt imot. Spør igjen, og fortsett bare når begge enhetene viser samme kode.',
   'join.waiting': 'Venter på en annen enhet…',
   'join.noOther': 'Ingen annen enhet igjen?',
   'join.useKey': 'Bruk gjenopprettingsnøkkelen',
@@ -1104,4 +1108,5 @@ export const no: Dictionary = {
   'error.nfc.tagLost': 'Sikkerhetsnøkkelen ble flyttet for tidlig. Hold den rolig og prøv igjen.',
   'error.nfc.cancelled': 'Skanning av sikkerhetsnøkkel avbrutt.',
   'error.nfc.failed': 'Kunne ikke lese koder fra sikkerhetsnøkkelen. Prøv igjen.',
+  'ios.cameraPurpose': 'For å skanne QR-koden et nettsted viser for å sette opp totrinnsbekreftelse. Det kameraet ser, forlater aldri telefonen.',
 };

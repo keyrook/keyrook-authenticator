@@ -977,6 +977,10 @@ export const lv: Dictionary = {
   'join.step2': 'Pārbaudiet, vai tas rāda to pašu kodu, ko šī lapa, tad apstipriniet.',
   'join.askAgain': 'Lūgt vēlreiz',
   'join.compare': 'Arī otra ierīce rāda kodu. Apstipriniet tur tikai tad, ja tas ir tieši šis.',
+  'join.question': 'Vai otra ierīce rāda tieši šo kodu? Turpiniet tikai tad, ja rāda.',
+  'join.matches': 'Sakrīt',
+  'join.mismatch':
+    'Apturēts, nekas netika pieņemts. Lūdziet vēlreiz un turpiniet tikai tad, kad abas ierīces rāda vienu un to pašu kodu.',
   'join.waiting': 'Gaida otru ierīci…',
   'join.noOther': 'Otras ierīces vairs nav?',
   'join.useKey': 'Izmantojiet atkopšanas atslēgu',
@@ -1143,4 +1147,5 @@ export const lv: Dictionary = {
   'error.nfc.tagLost': 'Drošības atslēga tika attālināta pārāk agri. Turiet to mierīgi un mēģiniet vēlreiz.',
   'error.nfc.cancelled': 'Drošības atslēgas skenēšana atcelta.',
   'error.nfc.failed': 'Neizdevās nolasīt kodus no drošības atslēgas. Mēģiniet vēlreiz.',
+  'ios.cameraPurpose': 'Lai noskenētu QR kodu, ko vietne rāda divu faktoru autentifikācijas iestatīšanai. Tas, ko redz kamera, nekad neatstāj tālruni.',
 };

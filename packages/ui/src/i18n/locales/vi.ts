@@ -1034,6 +1034,9 @@ export const vi: Dictionary = {
   'join.step2': 'Kiểm tra nó hiện đúng mã như trang này, rồi duyệt.',
   'join.askAgain': 'Gửi lại',
   'join.compare': 'Thiết bị kia cũng hiện một mã. Chỉ duyệt ở đó nếu đúng y mã này.',
+  'join.question': 'Thiết bị kia có hiện đúng y mã này không? Chỉ tiếp tục nếu đúng.',
+  'join.matches': 'Khớp',
+  'join.mismatch': 'Đã dừng, không nhận gì cả. Gửi lại, và chỉ tiếp tục khi cả hai thiết bị hiện cùng một mã.',
   'join.waiting': 'Đang chờ thiết bị khác…',
   'join.noOther': 'Không còn thiết bị nào khác?',
   'join.useKey': 'Dùng khoá khôi phục',
@@ -1211,4 +1214,5 @@ export const vi: Dictionary = {
   'error.nfc.tagLost': 'Bạn đã nhấc khóa bảo mật ra quá sớm. Hãy giữ yên và thử lại.',
   'error.nfc.cancelled': 'Đã hủy quét khóa bảo mật.',
   'error.nfc.failed': 'Không đọc được mã từ khóa bảo mật. Hãy thử lại.',
+  'ios.cameraPurpose': 'Để quét mã QR mà một trang web hiện khi thiết lập xác thực hai lớp. Những gì camera thấy không bao giờ rời khỏi điện thoại.',
 };

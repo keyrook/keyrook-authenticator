@@ -1,6 +1,11 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineConfig } from '@playwright/test';
+import { useRepositoryBrowsers } from '../../scripts/browsers.mjs';
+
+// Chromium from the repository's .tmp/ms-playwright, put there by `npm run
+// browsers`: the home directory's copy is not this project's to keep.
+useRepositoryBrowsers();
 
 // The sync suite drives two browsers against the sync server: keyrook-account's,
 // from the kit copied into vendor/ (npm run account). The kit is not part of

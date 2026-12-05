@@ -82,8 +82,8 @@ export interface Host {
   copy(text: string): Promise<void>;
   /** The keyboard shortcuts as set now, by command name (lib/commands.ts). */
   shortcuts(): Promise<Record<string, string>>;
-  /** Where this copy is rated. */
-  storeListing(): StoreListing;
+  /** Where this copy is rated, or null where no store listing is linked yet (iOS until the App Store id exists). */
+  storeListing(): StoreListing | null;
   /**
    * Signing in with one of the Keyrook account's passkeys. Absent where this
    * platform cannot ask them: a browser too old to let an app use another

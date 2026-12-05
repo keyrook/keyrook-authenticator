@@ -1065,6 +1065,10 @@ export const es: Dictionary = {
   'join.step2': 'Comprueba que muestra el mismo código que esta página y apruébala.',
   'join.askAgain': 'Volver a pedirlo',
   'join.compare': 'El otro dispositivo también muestra un código. Aprueba allí solo si es exactamente este.',
+  'join.question': '¿El otro dispositivo muestra exactamente este código? Sigue solo si es así.',
+  'join.matches': 'Coincide',
+  'join.mismatch':
+    'Detenido; no se ha aceptado nada. Vuelve a pedirlo y sigue solo cuando los dos dispositivos muestren el mismo código.',
   'join.waiting': 'Esperando a otro dispositivo…',
   'join.noOther': '¿No te queda otro dispositivo?',
   'join.useKey': 'Usa tu clave de recuperación',
@@ -1241,4 +1245,5 @@ export const es: Dictionary = {
   'error.nfc.tagLost': 'La llave se alejó demasiado pronto. Mantenla quieta e inténtalo de nuevo.',
   'error.nfc.cancelled': 'Escaneo de llave de seguridad cancelado.',
   'error.nfc.failed': 'No se pudieron leer los códigos de la llave de seguridad. Inténtalo de nuevo.',
+  'ios.cameraPurpose': 'Para escanear el código QR que muestra un sitio para configurar la verificación en dos pasos. Lo que ve la cámara nunca sale del teléfono.',
 };

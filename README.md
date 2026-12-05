@@ -133,7 +133,7 @@ unpacked**.
 The end-to-end suite loads the built extension into a real Chromium:
 
 ```bash
-npx playwright install chromium
+npm run browsers
 npm run test:e2e -w @authx/extension
 ```
 

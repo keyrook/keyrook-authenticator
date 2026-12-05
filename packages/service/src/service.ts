@@ -117,6 +117,7 @@ import {
   acceptPairing,
   approvePairing,
   cancelProviderSignIn,
+  confirmPairing,
   createProviderAccount,
   denyPairing,
   joinWithRecoveryKey,
@@ -1395,6 +1396,19 @@ async function answer(request: VaultRequest): Promise<unknown> {
         if (polled.state === 'joined') await adoptInTurn(polled);
         return polled;
       });
+      if (progress.state !== 'joined') return progress;
+      return { state: 'joined', ...(await joinedResult()) };
+    }
+
+    case 'pairing/confirm': {
+      // In the queue as the poll is: a yes may open the key that already arrived.
+      const progress = await serial(async () => {
+        const unlocked = await requireUnlocked();
+        const confirmed = await confirmPairing(unlocked, request.matches, request.password);
+        if (confirmed?.state === 'joined') await adoptInTurn(confirmed);
+        return confirmed;
+      });
+      if (progress === null) return undefined;
       if (progress.state !== 'joined') return progress;
       return { state: 'joined', ...(await joinedResult()) };
     }

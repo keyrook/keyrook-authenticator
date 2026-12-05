@@ -351,14 +351,24 @@ export function JoinAccount({
   const [failure, setFailure] = useState<string | null>(null);
   const [useKey, setUseKey] = useState(!canPair);
   const asking = useSubmit();
+  const [answering, setAnswering] = useState(false);
   // Held in a ref so a parent re-rendering does not restart the polling.
   const joined = useRef(onJoined);
   joined.current = onJoined;
+  // Bumped by each answer: a poll that left before it reports the state from
+  // before, and would put the question back for a moment.
+  const answered = useRef(0);
 
   const ask = () =>
     asking.run(async () => {
-      setFailure(null);
-      await send({ type: 'pairing/request', ...(locks ? { password } : {}) });
+      try {
+        await send({ type: 'pairing/request', ...(locks ? { password } : {}) });
+      } finally {
+        // Cleared only once the new request exists, or has failed and says
+        // why: cleared before, the polling starts again at once and asks
+        // about the request that just ended ("Nothing is waiting").
+        setFailure(null);
+      }
       setProgress({ state: 'waiting' });
       setAsked(true);
     });
@@ -376,6 +386,7 @@ export function JoinAccount({
     if (!asked || failure || useKey) return;
     let stopped = false;
     const tick = async () => {
+      const at = answered.current;
       try {
         const next = await send({ type: 'pairing/poll', ...(locks ? { password } : {}) });
         // Reported even after this screen is gone: joining signs the vault in,
@@ -385,7 +396,7 @@ export function JoinAccount({
           joined.current(next);
           return;
         }
-        if (!stopped) setProgress(next);
+        if (!stopped && at === answered.current) setProgress(next);
       } catch (cause) {
         if (!stopped) setFailure(message(cause));
       }
@@ -399,6 +410,25 @@ export function JoinAccount({
       clearInterval(timer);
     };
   }, [asked, failure, useKey, locks, password]);
+
+  /**
+   * The person's answer to whether the other device shows this code. The key
+   * opens only after a yes here; a no ends the request, on the server too.
+   */
+  async function answer(matches: boolean) {
+    answered.current += 1;
+    setAnswering(true);
+    try {
+      const next = await send({ type: 'pairing/confirm', matches, ...(locks ? { password } : {}) });
+      if (!next) setFailure(t('join.mismatch'));
+      else if (next.state === 'joined') joined.current(next);
+      else setProgress(next);
+    } catch (cause) {
+      setFailure(message(cause));
+    } finally {
+      setAnswering(false);
+    }
+  }
 
   async function cancel() {
     await send({ type: 'provider/cancel' }).catch(() => undefined);
@@ -468,9 +498,25 @@ export function JoinAccount({
           ) : progress.state === 'compare' ? (
             <div className="flex flex-col gap-2.5">
               <PairingCode code={progress.code} />
-              <p className="text-center text-[12px] leading-relaxed text-neutral-600 dark:text-neutral-400">
-                {t('join.compare')}
-              </p>
+              {progress.confirmed ? (
+                <p className="text-center text-[12px] leading-relaxed text-neutral-600 dark:text-neutral-400">
+                  {t('join.compare')}
+                </p>
+              ) : (
+                <>
+                  <p className="text-center text-[12px] leading-relaxed text-neutral-600 dark:text-neutral-400">
+                    {t('join.question')}
+                  </p>
+                  <div className="flex gap-2">
+                    <Button variant="primary" className="flex-1" disabled={answering} onClick={() => void answer(true)}>
+                      {answering ? <Spinner /> : null} {t('join.matches')}
+                    </Button>
+                    <Button className="flex-1" disabled={answering} onClick={() => void answer(false)}>
+                      {t('approve.doesNotMatch')}
+                    </Button>
+                  </div>
+                </>
+              )}
             </div>
           ) : (
             <div className="flex items-center justify-center gap-2 rounded-2xl bg-neutral-50 px-4 py-4 text-[13px] text-neutral-600 dark:bg-neutral-900 dark:text-neutral-400">

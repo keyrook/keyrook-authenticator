@@ -1065,6 +1065,10 @@ export const fr: Dictionary = {
   'join.step2': 'Vérifiez qu’il affiche le même code que cette page, puis approuvez-le.',
   'join.askAgain': 'Redemander',
   'join.compare': 'L’autre appareil affiche aussi un code. N’approuvez là-bas que s’il est exactement celui-ci.',
+  'join.question': 'L’autre appareil affiche-t-il exactement ce code ? Ne continuez que si c’est le cas.',
+  'join.matches': 'Il correspond',
+  'join.mismatch':
+    'Arrêté, rien n’a été accepté. Redemandez, et ne continuez que lorsque les deux appareils affichent le même code.',
   'join.waiting': 'En attente d’un autre appareil…',
   'join.noOther': 'Plus aucun autre appareil ?',
   'join.useKey': 'Utiliser votre clé de récupération',
@@ -1241,4 +1245,5 @@ export const fr: Dictionary = {
   'error.nfc.tagLost': 'La clé a été éloignée trop tôt. Maintenez-la immobile et réessayez.',
   'error.nfc.cancelled': 'Lecture de la clé de sécurité annulée.',
   'error.nfc.failed': 'Impossible de lire les codes depuis la clé de sécurité. Réessayez.',
+  'ios.cameraPurpose': 'Pour scanner le QR code qu’un site affiche pour configurer la double authentification. Ce que voit la caméra ne quitte jamais le téléphone.',
 };

@@ -1040,6 +1040,9 @@ export const ko: Dictionary = {
   'join.step2': '이 페이지와 같은 코드가 표시되는지 확인한 다음 승인하세요.',
   'join.askAgain': '다시 요청',
   'join.compare': '다른 기기에도 코드가 표시됩니다. 정확히 이 코드일 때만 그쪽에서 승인하세요.',
+  'join.question': '다른 기기에 정확히 이 코드가 표시되나요? 그럴 때만 계속하세요.',
+  'join.matches': '일치함',
+  'join.mismatch': '중단했으며 아무것도 받지 않았습니다. 다시 요청하고, 두 기기에 같은 코드가 표시될 때만 계속하세요.',
   'join.waiting': '다른 기기를 기다리는 중…',
   'join.noOther': '남은 기기가 없나요?',
   'join.useKey': '복구 키 사용하기',
@@ -1194,4 +1197,5 @@ export const ko: Dictionary = {
   'error.nfc.tagLost': '보안 키를 너무 빨리 떼었습니다. 안정적으로 대고 다시 시도하세요.',
   'error.nfc.cancelled': '보안 키 스캔이 취소되었습니다.',
   'error.nfc.failed': '보안 키에서 코드를 읽지 못했습니다. 다시 시도하세요.',
+  'ios.cameraPurpose': '사이트가 2단계 인증 설정용으로 표시하는 QR 코드를 스캔하는 데 사용합니다. 카메라에 비친 것은 절대 휴대전화 밖으로 나가지 않습니다.',
 };

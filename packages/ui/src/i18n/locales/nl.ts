@@ -1067,6 +1067,10 @@ export const nl: Dictionary = {
   'join.step2': 'Controleer of daar dezelfde code staat als op deze pagina, en keur het dan goed.',
   'join.askAgain': 'Opnieuw vragen',
   'join.compare': 'Het andere apparaat toont ook een code. Keur daar alleen goed als het precies deze is.',
+  'join.question': 'Toont het andere apparaat precies deze code? Ga alleen verder als dat zo is.',
+  'join.matches': 'Komt overeen',
+  'join.mismatch':
+    'Gestopt, er is niets overgenomen. Vraag het opnieuw en ga pas verder als beide apparaten dezelfde code tonen.',
   'join.waiting': 'Wachten op een ander apparaat…',
   'join.noOther': 'Geen ander apparaat meer?',
   'join.useKey': 'Gebruik je herstelsleutel',
@@ -1244,4 +1248,5 @@ export const nl: Dictionary = {
   'error.nfc.tagLost': 'De beveiligingssleutel is te snel weggehaald. Houd hem stil en probeer opnieuw.',
   'error.nfc.cancelled': 'Scannen van beveiligingssleutel geannuleerd.',
   'error.nfc.failed': 'Kon geen codes lezen van de beveiligingssleutel. Probeer opnieuw.',
+  'ios.cameraPurpose': 'Om de QR-code te scannen die een site toont om tweestapsverificatie in te stellen. Wat de camera ziet, verlaat de telefoon nooit.',
 };

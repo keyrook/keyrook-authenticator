@@ -1070,6 +1070,10 @@ export const de: Dictionary = {
   'join.step2': 'Prüfen Sie, dass dort derselbe Code steht wie auf dieser Seite, und geben Sie ihn dann frei.',
   'join.askAgain': 'Erneut anfragen',
   'join.compare': 'Das andere Gerät zeigt ebenfalls einen Code. Geben Sie dort nur frei, wenn es genau dieser ist.',
+  'join.question': 'Zeigt das andere Gerät genau diesen Code? Fahren Sie nur fort, wenn ja.',
+  'join.matches': 'Stimmt überein',
+  'join.mismatch':
+    'Abgebrochen, nichts wurde übernommen. Fragen Sie erneut an und fahren Sie nur fort, wenn beide Geräte denselben Code zeigen.',
   'join.waiting': 'Warten auf ein anderes Gerät …',
   'join.noOther': 'Kein anderes Gerät mehr?',
   'join.useKey': 'Wiederherstellungsschlüssel verwenden',
@@ -1251,4 +1255,5 @@ export const de: Dictionary = {
   'error.nfc.tagLost': 'Der Sicherheitsschlüssel wurde zu früh wegbewegt. Halte ihn ruhig und versuche es erneut.',
   'error.nfc.cancelled': 'Scannen des Sicherheitsschlüssels abgebrochen.',
   'error.nfc.failed': 'Codes konnten nicht vom Sicherheitsschlüssel gelesen werden. Versuche es erneut.',
+  'ios.cameraPurpose': 'Zum Scannen des QR-Codes, den eine Website zum Einrichten der Zwei-Faktor-Authentifizierung zeigt. Was die Kamera sieht, verlässt das Smartphone nie.',
 };

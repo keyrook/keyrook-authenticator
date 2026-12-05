@@ -48,10 +48,11 @@ jobs:
         run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         with:
-          path: ~/.cache/ms-playwright
+          path: .tmp/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
-      # Extensions need the full Chromium build in new headless mode.
-      - run: npx playwright install --with-deps chromium
+      # Extensions need the full Chromium build in new headless mode, put in
+      # .tmp/ms-playwright, where the suite looks (scripts/browsers.mjs).
+      - run: npm run browsers -- --with-deps
       - run: npm run test:e2e -w @authx/extension
       - if: failure()
         uses: actions/upload-artifact@v4

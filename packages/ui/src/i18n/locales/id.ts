@@ -943,6 +943,10 @@ export const id: Dictionary = {
   'join.step2': 'Pastikan kode yang tampil sama dengan halaman ini, lalu setujui.',
   'join.askAgain': 'Minta lagi',
   'join.compare': 'Perangkat lain juga menampilkan kode. Setujui di sana hanya jika kodenya persis sama.',
+  'join.question': 'Apakah perangkat lain menampilkan kode yang persis sama? Lanjutkan hanya jika ya.',
+  'join.matches': 'Cocok',
+  'join.mismatch':
+    'Dihentikan, tidak ada yang diterima. Minta lagi, dan lanjutkan hanya jika kedua perangkat menampilkan kode yang sama.',
   'join.waiting': 'Menunggu perangkat lain…',
   'join.noOther': 'Tidak ada perangkat lain lagi?',
   'join.useKey': 'Gunakan kunci pemulihan Anda',
@@ -1113,4 +1117,5 @@ export const id: Dictionary = {
   'error.nfc.tagLost': 'Kunci keamanan terlalu cepat dijauhkan. Tahan stabil dan coba lagi.',
   'error.nfc.cancelled': 'Pemindaian kunci keamanan dibatalkan.',
   'error.nfc.failed': 'Tidak dapat membaca kode dari kunci keamanan. Coba lagi.',
+  'ios.cameraPurpose': 'Untuk memindai kode QR yang ditampilkan situs untuk menyiapkan autentikasi dua faktor. Apa yang dilihat kamera tidak pernah keluar dari ponsel.',
 };

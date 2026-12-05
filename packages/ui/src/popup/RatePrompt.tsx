@@ -10,7 +10,9 @@ import { useT } from '../i18n/react.js';
  */
 export function RatePrompt({ onClose }: { onClose: () => void }) {
   const t = useT();
-  const { store, url } = host().storeListing();
+  const listing = host().storeListing();
+  if (!listing) return null;
+  const { store, url } = listing;
 
   async function rate() {
     // Written before the tab opens: opening it closes the popup, and a write

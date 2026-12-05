@@ -964,6 +964,9 @@ export const cs: Dictionary = {
   'join.step2': 'Ověřte, že ukazuje stejný kód jako tato stránka, a schvalte ji.',
   'join.askAgain': 'Požádat znovu',
   'join.compare': 'Druhé zařízení také ukazuje kód. Schvalte tam jen tehdy, pokud je přesně tento.',
+  'join.question': 'Ukazuje druhé zařízení přesně tento kód? Pokračujte, jen pokud ano.',
+  'join.matches': 'Shoduje se',
+  'join.mismatch': 'Zastaveno, nic nebylo převzato. Požádejte znovu a pokračujte, až obě zařízení ukazují stejný kód.',
   'join.waiting': 'Čeká se na jiné zařízení…',
   'join.noOther': 'Žádné jiné zařízení nezbylo?',
   'join.useKey': 'Použijte obnovovací klíč',
@@ -1133,4 +1136,5 @@ export const cs: Dictionary = {
   'error.nfc.tagLost': 'Klíč byl oddálen příliš brzy. Držte jej v klidu a zkuste to znovu.',
   'error.nfc.cancelled': 'Skenování bezpečnostního klíče bylo zrušeno.',
   'error.nfc.failed': 'Nepodařilo se načíst kódy z bezpečnostního klíče. Zkuste to znovu.',
+  'ios.cameraPurpose': 'K naskenování QR kódu, který web zobrazí pro nastavení dvoufázového ověření. Co kamera vidí, nikdy neopustí telefon.',
 };

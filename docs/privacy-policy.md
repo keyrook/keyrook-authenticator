@@ -1,6 +1,6 @@
 # Privacy Policy — Keyrook Authenticator
 
-_Last updated: 28 November 2026_
+_Last updated: 3 December 2026_
 
 ## The short version
 
@@ -15,9 +15,9 @@ password, or with Google or GitHub, which tell us who you are and nothing more.
 Keyrook Authenticator is made by BRICK IT ALL LLC ("we"). It is an extension
 for Chrome and Edge, where sync is available from version 0.2.0, and for
 Firefox, from version 0.5.0, and an app for Android phones, from its first
-version. Everything here applies to all of them; what is different on a phone
-is said under "On an Android phone", and what is different in Firefox under
-"In Firefox".
+version, and for iPhone. Everything here applies to all of them; what is
+different on a phone is said under "On an Android phone" and "On an iPhone",
+and what is different in Firefox under "In Firefox".
 
 ## Without an account
 
@@ -100,6 +100,40 @@ the phone, which other apps cannot read. What differs:
 - **A file you save or share** — a backup, an export — goes through the
   phone's share sheet to the place you choose. The copy the app made for it is
   removed before the next one, and whenever the app starts.
+
+### On an iPhone
+
+The app keeps the same things, encrypted the same way, in its own storage on
+the iPhone, which other apps cannot read. What differs:
+
+- **The key that opens a vault without a password** is kept in the iPhone's
+  Keychain, readable only while the phone is unlocked, never in iCloud Keychain
+  or another phone's backup. Unlike Android, iOS can keep a Keychain item if
+  you delete and reinstall the app; a fresh install does not open an older
+  vault and uses that key for a new vault.
+- **iOS backups.** If backup is on, iOS may copy the app's encrypted vault
+  files, but the device key never goes with them, so a vault copied that way
+  opens only with its master password or by signing in to your Keyrook account
+  again.
+- **The camera, only when you ask it to scan.** iOS asks for your permission
+  the first time. Each frame is read on the iPhone to find a QR code and
+  discarded, and the camera switches off when the scan ends.
+- **Pictures and files you pick** in iOS's own picker are read on the iPhone.
+  The app sees nothing else: not your other apps, your photos, your contacts or
+  your location.
+- **NFC for hardware security keys, only while you tap one.** On an iPhone with
+  NFC, opening the Security Key screen and holding a compatible OATH security
+  key against the phone lets the app read its one-time codes over NFC. Those
+  codes are shown on screen in memory only — they are never saved to your vault
+  or sent anywhere, and NFC reading ends as soon as the sheet closes.
+- **What you copy and what is on screen.** A code you copy stays on this iPhone
+  only (off Universal Clipboard). In release builds, the app covers its screens
+  with a plain page in the app switcher; iOS does not let apps block system
+  screenshots.
+- **A file you save, share or print** — a backup, an export, a printable sheet
+  — goes through iOS's share or print sheet to the place you choose. Any
+  temporary copy the app made for sharing is removed before the next one, and
+  whenever the app starts.
 
 ## With an account (optional sync)
 
@@ -193,10 +227,10 @@ own privacy policy at account.keyrook.com/privacy/.
   its place a proof made from your recovery key, never the key itself; between
   the two steps we hold for five minutes which device and app the sign-in is
   for. It is off unless you turn it on, and we keep nothing for it until then.
-- **Your signed-in devices** — a name such as "Chrome on Mac" or "Keyrook
-  Authenticator on Android", which Keyrook app it is, when each signed
-  in and was last used, and a hash of its session tokens, so you can see the
-  list and sign a device out.
+- **Your signed-in devices** — a name such as "Chrome on Mac", "Keyrook
+  Authenticator on Android" or "Keyrook Authenticator on iPhone", which Keyrook
+  app it is, when each signed in and was last used, and a hash of its session
+  tokens, so you can see the list and sign a device out.
 - **Devices you remove** (from 26 October 2026). When you remove a device from
   your account — under Signed-in devices in Keyrook Authenticator, or on
   account.keyrook.com — we keep a record of it for 180 days: which app it was,
@@ -252,20 +286,20 @@ other browser.
 
 ### What the service sees in passing
 
-- **Your IP address**, which every connection carries. To limit abuse — someone
-  guessing passwords or requesting codes in bulk — the server counts recent
-  requests per address. It keeps only a one-way digest of the address, for at
-  most an hour.
+- **Your IP address**, which every connection carries. To keep the service
+  safe, the server limits repeated requests per address using a one-way digest
+  kept for at most an hour.
 - **Signing in with Google or GitHub** happens on their site, under their
   privacy policy, and they learn that you signed in to Keyrook. The
   extension takes you to their sign-in page and back, or opens it in the
   browser's own sign-in window to confirm a change to your account; in
-  Firefox, always in that window. The Android app opens it in the phone's
-  browser, which hands the answer back to the app.
-- Requests pass through a network provider that protects the service and sees
-  connection details such as your IP address. It and the server write routine
-  access logs (IP address, time, the address requested); we keep no archive of
-  them, and we do not combine them with your account.
+  Firefox, always in that window. The Android and iPhone apps open it in the
+  phone's browser sheet, which hands the answer back to the app.
+- **Server request logs.** Requests pass through a network provider that
+  protects the service and sees connection details such as your IP address. To
+  keep the service and your account safe, our server keeps each request for 14
+  days with your IP address, country and browser or app user-agent, linked to
+  your account. An email address typed during a failed sign-in is never logged.
 
 ### Emails we send
 
@@ -311,6 +345,7 @@ which companies they are, write to us.
 - **A start over asked for**: until it takes effect a week later, or is
   cancelled.
 - **Recent activity**: 90 days, and at once when you delete the account.
+- **Server request logs**: 14 days.
 - **Your passkeys**: until you remove one, delete the account, or it starts
   over.
 - **Two-step sign-in**: until you turn it off, delete the account, or it
@@ -351,8 +386,8 @@ reads your two-factor accounts, because nobody can.
 
 - No analytics, telemetry, crash reporting or usage statistics.
 - No advertising, and no advertising identifiers.
-- No remotely hosted code. Everything that runs is in the package the browser
-  or Google Play installed, enforced by its Content Security Policy.
+- No remotely hosted code. Everything that runs is in the package your browser
+  or your phone installed, enforced by its Content Security Policy.
 - No service logos fetched from the internet: they are built in, so no website
   learns which accounts you keep.
 
