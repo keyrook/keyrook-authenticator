@@ -279,8 +279,8 @@ describe('the roster', () => {
     const odd = await newMemberKey();
     const other = await newMemberKey();
     const minh = await newMemberKey();
-    const under = trustedOrgPin({ ...trustedOrgPin(null, '__proto__', odd.publicKey), version: 3 }, MINH, minh.publicKey);
-    const over = { ...trustedOrgPin(null, '__proto__', other.publicKey), generation: 2 };
+    const under = trustedOrgPin({ ...trustedOrgPin(null, '__proto__', odd.publicKey, MINH), version: 3 }, MINH, minh.publicKey, MINH);
+    const over = { ...trustedOrgPin(null, '__proto__', other.publicKey, MINH), generation: 2 };
     const merged = mergedOrgPins(under, over);
     for (const pin of [under, over, merged]) expect(Object.getPrototypeOf(pin.keys)).toBeNull();
     expect(merged).toMatchObject({ version: 3, generation: 2 });

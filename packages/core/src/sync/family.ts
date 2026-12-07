@@ -211,6 +211,8 @@ export interface SyncFamilyOptions {
   role: 'owner' | 'member';
   previousKey?: CryptoKey;
   unlockWith?: { keys: AccountKeys } | { root: AccountRoot };
+  readOnly?: boolean;
+  beforePush?: () => Promise<boolean>;
   maxPages?: number;
 }
 
@@ -280,7 +282,7 @@ export async function syncFamily(
     };
     return { status: 'needs-root', state: next, pulled: 0, pushed: 0, conflicts: 0, rejectedRecords: 0, deleted: 0 };
   }
-  if (opened.status === 'compare') {
+  if (opened.status === 'compare' || opened.status === 'compare-own') {
     const detail = await api.org(orgId).catch(() => null);
     const member = detail?.members.find((entry) => entry.accountId === opened.accountId);
     const compare: FamilyComparePrompt = {
@@ -304,24 +306,27 @@ export async function syncFamily(
   }
 
   let family = opened.family;
+  const readOnly = options.readOnly === true || productKey.vouched !== true || productKey.mustReplace === true || family.ownKey === 'seen';
   let compare: FamilyComparePrompt | undefined;
   let departures = mergeDepartures(previous?.left ?? [], family.left, family);
 
-  // Rotate family/collection keys if someone departed and we hold authority.
-  const rotation = await rotateFamilyKeys(api, family).catch(() => ({ status: 'not-due' as const }));
-  if (rotation.status === 'rotated' || rotation.status === 'stale') {
-    const reopened = await openFamily(api, { productKey, orgId, pinned: family.pinned });
-    if (reopened.status === 'open') {
-      family = reopened.family;
-      departures = mergeDepartures(departures, family.left, family);
+  // Rotate family/collection keys if someone departed and we hold authority, only when our keys are vouched.
+  if (!readOnly && family.detail.org.rotationDue && (!options.beforePush || (await options.beforePush()))) {
+    const rotation = await rotateFamilyKeys(api, family).catch(() => ({ status: 'not-due' as const }));
+    if (rotation.status === 'rotated' || rotation.status === 'stale') {
+      const reopened = await openFamily(api, { productKey, orgId, pinned: family.pinned });
+      if (reopened.status === 'open') {
+        family = reopened.family;
+        departures = mergeDepartures(departures, family.left, family);
+      }
+    } else if (rotation.status === 'compare') {
+      compare = {
+        accountId: rotation.accountId,
+        name: memberLabel(family, rotation.accountId),
+        memberKey: rotation.memberKey,
+        code: rotation.code,
+      };
     }
-  } else if (rotation.status === 'compare') {
-    compare = {
-      accountId: rotation.accountId,
-      name: memberLabel(family, rotation.accountId),
-      memberKey: rotation.memberKey,
-      code: rotation.code,
-    };
   }
 
   // Reconcile local collection list with what the roster & key boxes currently open.
@@ -406,45 +411,49 @@ export async function syncFamily(
     );
   }
 
-  // Push pending items across all editable collections.
+  // Push pending items across all editable collections (never under an unconfirmed product or member key).
   const pending: { vaultId: string; item: VaultItem }[] = [];
-  for (const vault of vaults) {
-    if (!vault.canEdit) continue;
-    for (const item of vault.items) {
-      if (item.rev > item.syncedRev) pending.push({ vaultId: vault.id, item });
+  if (!readOnly) {
+    for (const vault of vaults) {
+      if (!vault.canEdit) continue;
+      for (const item of vault.items) {
+        if (item.rev > item.syncedRev) pending.push({ vaultId: vault.id, item });
+      }
     }
   }
 
-  for (let start = 0; start < pending.length; start += BATCH) {
-    const batch = pending.slice(start, start + BATCH);
-    const sealed = await Promise.all(
-      batch.map(({ vaultId, item }) =>
-        sealFamilyRecord<FamilyRecordPayload>(family, {
-          collectionId: vaultId,
-          id: item.id,
-          kind: FAMILY_ITEM_KIND,
-          rev: item.rev,
-          value: payloadOf(item),
-          updatedAt: item.updatedAt,
+  if (pending.length > 0 && (!options.beforePush || (await options.beforePush()))) {
+    for (let start = 0; start < pending.length; start += BATCH) {
+      const batch = pending.slice(start, start + BATCH);
+      const sealed = await Promise.all(
+        batch.map(({ vaultId, item }) =>
+          sealFamilyRecord<FamilyRecordPayload>(family, {
+            collectionId: vaultId,
+            id: item.id,
+            kind: FAMILY_ITEM_KIND,
+            rev: item.rev,
+            value: payloadOf(item),
+            updatedAt: item.updatedAt,
+          }),
+        ),
+      );
+      const result = await pushFamily<FamilyRecordPayload>(api, family, sealed);
+      const sent = new Set(batch.map(({ vaultId, item }) => `${vaultId}:${item.id}`));
+      const ack = new Map(result.accepted.map((entry) => [entry.id, entry.rev]));
+      vaults = vaults.map((vault) => ({
+        ...vault,
+        items: vault.items.map((item) => {
+          if (!sent.has(`${vault.id}:${item.id}`)) return item;
+          const rev = ack.get(item.id);
+          return rev === undefined ? item : { ...item, syncedRev: rev };
         }),
-      ),
-    );
-    const result = await pushFamily<FamilyRecordPayload>(api, family, sealed);
-    const sent = new Set(batch.map(({ vaultId, item }) => `${vaultId}:${item.id}`));
-    const ack = new Map(result.accepted.map((entry) => [entry.id, entry.rev]));
-    vaults = vaults.map((vault) => ({
-      ...vault,
-      items: vault.items.map((item) => {
-        if (!sent.has(`${vault.id}:${item.id}`)) return item;
-        const rev = ack.get(item.id);
-        return rev === undefined ? item : { ...item, syncedRev: rev };
-      }),
-    }));
-    pushed += result.accepted.length;
-    if (result.conflicts.length > 0 || result.unreadable.length > 0) {
-      mergeAll(result.conflicts, result.unreadable);
+      }));
+      pushed += result.accepted.length;
+      if (result.conflicts.length > 0 || result.unreadable.length > 0) {
+        mergeAll(result.conflicts, result.unreadable);
+      }
+      serverRev = Math.max(serverRev, result.serverRev);
     }
-    serverRev = Math.max(serverRev, result.serverRev);
   }
 
   const state: FamilyVaultState = {

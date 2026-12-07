@@ -80,7 +80,7 @@ export interface InitialKeys {
     rootCheck: string;
     /** Under the password. Required on an account made with one. */
     passwordWrap: SealedBox | null;
-    /** Under the recovery key. Required on an account made with Google or GitHub. */
+    /** Under the recovery key. Required on an account made with a provider. */
     recoveryWrap: SealedBox | null;
     recoveryAuthHash: string | null;
   };
@@ -93,6 +93,8 @@ export interface InitialKeys {
   box?: ProductBox;
   pin?: SealedBox;
   keyCheck?: string;
+  /** The root's word for the key in `box`, made with it: generation 1, replacing none. */
+  binding?: NewKeyBinding;
 }
 
 // --- POST /auth/login -------------------------------------------------------
@@ -190,11 +192,11 @@ export interface LoginResponse {
 }
 
 /**
- * `password`: the account password, as since 0.2. `provider`: Google or
- * GitHub, with no password at all.
+ * `password`: the account password, as since 0.2. `provider`: Google, GitHub
+ * or Apple, with no password at all.
  */
 export type AccountMethod = 'password' | 'provider';
-export type SignInProvider = 'google' | 'github';
+export type SignInProvider = 'google' | 'github' | 'apple';
 
 // --- Sign in with a provider ------------------------------------------------
 //
@@ -219,11 +221,48 @@ export type SignInProvider = 'google' | 'github';
 //
 // The ticket is worth nothing without the verifier, which never leaves the
 // extension or the app.
+//
+// Apple answers its callback with a form it posts there, and is otherwise
+// started and handed back the same way. An iPhone app signs in with Apple's
+// own sheet instead:
+//
+// POST /oauth/apple/native/start { app, challenge, purpose } → { nonce }
+//   the nonce is handed to Apple as it is; Apple signs it into the identity
+//   token, for the app's bundle id
+// POST /oauth/apple/native/finish { nonce, identityToken, authorizationCode }
+//   → { ticket }, redeemed with the verifier as any provider's
 
 /** A ticket from the callback, and the verifier its challenge was made from. */
 export interface ProviderTicket {
   ticket: string;
   verifier: string;
+}
+
+/** An iPhone app about to show Apple's own sheet. */
+export interface AppleNativeStartRequest {
+  /** The app's bundle id: the audience Apple's identity token must name. */
+  app: string;
+  /** The S256 of a verifier the app keeps, as for any provider. */
+  challenge: string;
+  /** `signin` by default; `reauth` confirms a change, as for any provider. */
+  purpose?: 'signin' | 'reauth';
+}
+
+/** What the app hands Apple as the request's nonce, unchanged. One use, ten minutes. */
+export interface AppleNativeStartResponse {
+  nonce: string;
+}
+
+/** What Apple's sheet gave the app, with the nonce it was asked for. */
+export interface AppleNativeFinishRequest {
+  nonce: string;
+  identityToken: string;
+  authorizationCode: string;
+}
+
+/** A ticket, redeemed with the app's verifier as any provider's is. */
+export interface AppleNativeFinishResponse {
+  ticket: string;
 }
 
 export interface ProviderSessionRequest extends ProviderTicket {
@@ -270,7 +309,7 @@ export interface ProviderRegisterRequest {
     wrap: RecoveryWrap;
     recoveryAuthHash: string;
   };
-  /** Optional master password chosen beside Google or GitHub so the account opens with it on every device. */
+  /** Optional master password chosen beside a provider so the account opens with it on every device. */
   authHash?: string;
   kdf?: AccountKdfParams;
   /** Keyrook Authenticator's data key under the password, for older builds. */
@@ -339,7 +378,7 @@ export interface PasskeyProof {
   credential: PasskeyCredential;
 }
 
-/** The owner's proof that adding a passkey needs: the password, a fresh Google or GitHub sign-in, or another of its passkeys. */
+/** The owner's proof that adding a passkey needs: the password, a fresh sign-in with a provider, or another of its passkeys. */
 export interface PasskeyOptionsRequest {
   authHash?: string;
   reauth?: ProviderTicket;
@@ -580,7 +619,7 @@ export interface ConsoleSummary {
   /** The name the person gave the account; null for none. An older server says nothing. */
   name?: string | null;
   method: 'password' | 'provider';
-  /** The Google or GitHub identities that sign in to this account. */
+  /** The Google, GitHub or Apple identities that sign in to this account. */
   providers: { provider: string; email: string; since: number }[];
   createdAt: number;
   products: ConsoleProduct[];
@@ -645,7 +684,7 @@ export interface AccountExport {
   /** When the server answered, by its clock. */
   exportedAt: number;
   account: { id: string; email: string; name: string | null; method: 'password' | 'provider'; createdAt: number };
-  /** The Google or GitHub identities that sign in, each with the address it reported. */
+  /** The Google, GitHub or Apple identities that sign in, each with the address it reported. */
   providers: { provider: string; email: string; since: number }[];
   passkeys: { name: string; createdAt: number; lastUsedAt: number | null; synced: boolean; unlocks: boolean }[];
   secondStep: { since: number } | null;
@@ -779,6 +818,7 @@ export type SignInVia =
   | 'passkey'
   | 'google'
   | 'github'
+  | 'apple'
   | 'approval'
   | 'recovery-key'
   | 'password+second-step'
@@ -954,7 +994,7 @@ export interface LinkIdentityRequest {
   secondStep?: SecondStepProof;
 }
 
-/** The owner's proof for removing a Google or GitHub identity, while the account keeps another way to sign in. */
+/** The owner's proof for removing a Google, GitHub or Apple identity, while the account keeps another way to sign in. */
 export interface UnlinkIdentityRequest {
   authHash?: string;
   reauth?: ProviderTicket;
@@ -1118,6 +1158,91 @@ export interface SyncErrorBody {
   proof?: DeviceRemovalProof | null;
 }
 
+// --- The root's word for each key --------------------------------------------
+
+/**
+ * A binding as the server keeps it and hands it back: the fields of the
+ * statement it cannot make up, beside the tag. The account, the kind, the
+ * subject and the root are the receiver's own; a binding that names anything
+ * else does not check (`checkBinding`).
+ */
+export interface KeyBindingState {
+  /** The root generation the binding was made under. A device checks only those of the root it holds. */
+  rootGeneration: number;
+  generation: number;
+  /** A product's key by its check's digest; a member's or the contact key by its public half. */
+  value: string;
+  /** The key it replaced, in the same form, or `''`. */
+  previous: string;
+  tag: string;
+}
+
+/** A link of a key's chain, carried under a new root with the key it names. */
+export interface KeyBindingLink {
+  generation: number;
+  value: string;
+  previous: string;
+  tag: string;
+}
+
+/**
+ * The binding a request brings for the box it writes. The server names the
+ * key itself: a product's from the request's key check, a member's or the
+ * contact key from the key it holds. With a new root, `links` are the rest
+ * of the chain made again under it, oldest first.
+ */
+export interface NewKeyBinding {
+  generation: number;
+  previous: string;
+  tag: string;
+  links?: KeyBindingLink[];
+}
+
+/** A member root box or the contact root box written with the binding made for it. */
+export interface BoundRootBox {
+  box: OrgBox;
+  binding?: NewKeyBinding;
+}
+
+/** `PUT /account/keys/binding`: the calling product's own key, bound as the server holds it. */
+export interface PutKeyBindingRequest {
+  rootGeneration: number;
+  keyGeneration: number;
+  /** Proof of the key in the box (`deriveProductKeyCheck`); the server names the key by its digest. */
+  keyCheck: string;
+  previous: string;
+  tag: string;
+}
+
+/**
+ * `PUT /account/keys/restore`: after the server forgot (a new sync epoch), a
+ * device that replaced its key since sends back its box, its pin and the
+ * chain from the restored row's key to its own.
+ */
+export interface RestoreKeysRequest {
+  box: ProductBox;
+  pin: SealedBox;
+  keyCheck: string;
+  /** Proof of the key the restored row holds. */
+  restoredKeyCheck: string;
+  rootGeneration: number;
+  keyGeneration: number;
+  binding: NewKeyBinding;
+}
+
+/** `DELETE /account/keys/previous`: every record is moved; the previous key goes. */
+export interface DropPreviousKeyRequest {
+  keyCheck: string;
+  keyGeneration: number;
+}
+
+/** `PUT /orgs/:org/me/root-binding`: the member key bound for the root box as it is. */
+export interface OrgRootBindingRequest extends NewKeyBinding {
+  rootGeneration: number;
+  /** `rootBoxDigest` of the member root box the binding was made for. */
+  rootBoxDigest: string;
+}
+
 // --- /account/keys: keys per product ----------------------------------------
 
 /** The account's root, as the server holds it: the public half, and the private half only wrapped. */
@@ -1144,6 +1269,16 @@ export interface ProductKeyState {
    * its own key (`replaceProductKey`) when it is next opened.
    */
   mustReplace: boolean;
+  /**
+   * The root's word for the key in the box, under the root as it is, for the
+   * generation it is at; null when there is none. Only the server's word
+   * until it checks (`checkBinding`). An older server says nothing.
+   */
+  binding?: KeyBindingState | null;
+  /** The key's chain under the root as it is, oldest first: what a device a few replacements behind walks. */
+  chain?: KeyBindingState[];
+  /** The key the last replacement replaced, sealed under the key in the box, until every record is moved. */
+  previous?: SealedBox | null;
 }
 
 export interface AccountKeysResponse {
@@ -1300,6 +1435,8 @@ export interface CreateBoxRequest {
   keyCheck: string;
   /** The root generation the box is sealed to; refused unless it is the current one. */
   rootGeneration: number;
+  /** The root's word for the key, for the box as it will be. Without one, a box that changes has none. */
+  binding?: NewKeyBinding;
 }
 
 /** Replaces the box and pin of the same key: sealed to a new root, or a pin updated. */
@@ -1315,6 +1452,8 @@ export interface UpdateBoxRequest extends CreateBoxRequest {
  */
 export interface ReplaceBoxRequest extends UpdateBoxRequest {
   previousKeyCheck: string;
+  /** The key replaced, sealed under the new one, kept while records move (`DropPreviousKeyRequest`). */
+  previous?: SealedBox;
 }
 
 /**
@@ -1341,11 +1480,18 @@ export interface RotateRootRequest {
    * proof of the key it replaces.
    */
   previousKeyCheck?: string;
+  /** With `previousKeyCheck`: the key replaced, sealed under the new one. */
+  previous?: SealedBox;
+  /** The root's word for the key in `box` under the new root, with its chain made again under it. */
+  binding?: NewKeyBinding;
   /**
    * Each family's member key this product holds a box of, sealed again to the
-   * new root: exactly those, as `memberKeyBoxes` lists.
+   * new root: exactly those, as `memberKeyBoxes` lists, each with its binding
+   * made again under the new root.
    */
-  memberRootBoxes?: { orgId: string; box: OrgBox }[];
+  memberRootBoxes?: ({ orgId: string } & BoundRootBox)[];
+  /** The contact key sealed again to the new root, with its binding, when this product carries it. */
+  contactRootBox?: BoundRootBox;
   /** Proof of the owner: the current password, */
   authHash?: string;
   /** or a fresh sign-in with the provider, */
@@ -1381,7 +1527,16 @@ export interface ConsoleKeysResponse {
   /** The root wrapped under each passkey that unlocks it now; absent from a server without passkeys. */
   passkeyWraps?: { id: string; rootWrap: SealedBox }[];
   /** The member key of each organisation the account is in, sealed to the root; absent from a server without families. */
-  memberRootBoxes?: { orgId: string; box: OrgBox }[];
+  memberRootBoxes?: MemberRootBoxState[];
+}
+
+/** A member key sealed to the root, with the root's word for it under the root as it is, and its chain. */
+export interface MemberRootBoxState {
+  orgId: string;
+  box: OrgBox;
+  /** An older server says nothing. */
+  binding?: KeyBindingState | null;
+  chain?: KeyBindingState[];
 }
 
 /**
@@ -1422,12 +1577,18 @@ export interface ConsoleRotateRequest {
   passwordWrap: SealedBox | null;
   recoveryWrap: SealedBox;
   recoveryAuthHash: string;
-  /** Every product whose box is sealed to the current root, sealed again to the new one. */
-  products: { product: string; box: ProductBox; pin: SealedBox; keyCheck: string; keyGeneration: number }[];
+  /**
+   * Every product whose box is sealed to the current root, sealed again to
+   * the new one, each with its binding made again under the new root when
+   * the key is kept and its binding checked.
+   */
+  products: { product: string; box: ProductBox; pin: SealedBox; keyCheck: string; keyGeneration: number; binding?: NewKeyBinding }[];
   /** The recovery key leaked: every product must replace its own key when next opened. */
   leaked: boolean;
-  /** Each organisation's member key, sealed again to the new root: one for each the account is in. */
-  memberRootBoxes?: { orgId: string; box: OrgBox }[];
+  /** Each organisation's member key, sealed again to the new root: one for each the account is in, with its binding. */
+  memberRootBoxes?: ({ orgId: string } & BoundRootBox)[];
+  /** The contact key sealed again to the new root, with its binding. */
+  contactRootBox?: BoundRootBox;
   authHash?: string;
   reauth?: ProviderTicket;
   /** On an account with a second step, beside the password or a provider sign-in (`SecondStepProof`). */
@@ -1649,6 +1810,8 @@ export interface OrgRoster {
 export interface NewOrgMember {
   key: string;
   rootBox: OrgBox;
+  /** The root's word for the member key, made with it. An older client sends none. */
+  binding?: NewKeyBinding;
   /** Under the key of the app asking, so its devices open it without the root. An app may seal only to its own. */
   productBox?: { product: string; box: OrgBox };
 }
@@ -1740,6 +1903,13 @@ export interface OrgDetail {
     status: OrgMemberStatus;
     verified: boolean;
     rootBox: OrgBox;
+    /**
+     * The root's word for the member key, for the root box as it is, under
+     * the root as it is; null when there is none. An older server says nothing.
+     */
+    rootBinding?: KeyBindingState | null;
+    /** The member key's chain in this family, under the root as it is, oldest first. */
+    rootChain?: KeyBindingState[];
     /** The page sees each app's; an app only its own. */
     productBoxes: { product: string; box: OrgBox }[];
     /** The page only: what it last pinned of the family, sealed under a key the root makes (`PUT /orgs/:org/me/page-pin`). */
@@ -1753,6 +1923,8 @@ export interface OrgDetail {
      * them could make one. Absent from an older server.
      */
     vouches?: { accountId: string; by: string; tag: string }[];
+    /** The page only: each collection key the caller sealed to someone else, which its member key made again seals once more. */
+    sentCollectionKeys?: { collectionId: string; generation: number; accountId: string }[];
   };
   /** Organisers only. */
   invites?: OrgInvite[];
@@ -1900,6 +2072,34 @@ export interface OrgRoleRequest {
  */
 export interface OrgProductBoxRequest {
   box: OrgBox;
+}
+
+/** `PUT /orgs/:org/me/root-box`: the member key sealed again to the root, with the root's word for it when the device carries one. */
+export interface OrgRootBoxRequest extends OrgProductBoxRequest {
+  binding?: NewKeyBinding;
+}
+
+/**
+ * `PUT /orgs/:org/me/key`, from the account page alone: the caller's member
+ * key made again, bound as it is made with the key it replaces as previous,
+ * one generation up. Whoever held the old key's private half may hold all
+ * that was sealed to it, so it goes as if they had left, the person staying.
+ * Someone waiting stays waiting. Someone confirmed waits again, for an
+ * organiser to compare a code with them, and the family's key and each
+ * collection's they held are marked for their next. A confirmed organiser
+ * makes those in the same request instead (`rotation`): the roster one
+ * version up names the new key, and each collection key they held is sealed
+ * again to it (`kept`), for what is still under it.
+ */
+export interface ReplaceMemberKeyRequest {
+  member: { key: string; rootBox: OrgBox; binding: NewKeyBinding };
+  /** The new key under each product's key the page vouches for, in place of every box of the old one. */
+  productBoxes: { product: string; box: OrgBox }[];
+  rotation?: RotateOrgRequest & {
+    kept: { collectionId: string; generation: number; box: OrgBox }[];
+    /** Every collection key the caller sealed to someone else, from the new key: otherwise it would open for them no more. */
+    resent: { collectionId: string; generation: number; accountId: string; box: OrgBox }[];
+  };
 }
 
 /**
@@ -2090,10 +2290,12 @@ export interface FamilyRecoveryKeys {
   /** A password account chooses a new password; one without wraps the new root under the recovery key alone. */
   method: 'password' | 'provider';
   root: { publicKey: string; generation: number };
-  /** Every product's box, as the account page sees them. */
-  products: { product: string; box: ProductBox; keyGeneration: number; rootGeneration: number }[];
+  /** Every product's box, as the account page sees them, with the root's word for each key and its chain. */
+  products: { product: string; box: ProductBox; keyGeneration: number; rootGeneration: number; binding?: KeyBindingState | null; chain?: KeyBindingState[] }[];
   /** The member key of each organisation the account is in, sealed to the root. */
-  memberRootBoxes: { orgId: string; box: OrgBox }[];
+  memberRootBoxes: MemberRootBoxState[];
+  /** The contact key sealed to the root, with the root's word for it; absent when there is none. */
+  contactRootBox?: { publicKey: string; box: OrgBox; binding: KeyBindingState | null; chain: KeyBindingState[] } | null;
   /** Keyrook Authenticator's older builds still open a wrap under the password. */
   olderAuthenticator: 'active' | 'retired';
 }
@@ -2111,8 +2313,9 @@ export interface FamilyRecoveryFinishRequest {
   passwordWrap: SealedBox | null;
   recoveryWrap: SealedBox;
   recoveryAuthHash: string;
-  products: { product: string; box: ProductBox; pin: SealedBox; keyCheck: string; keyGeneration: number }[];
-  memberRootBoxes: { orgId: string; box: OrgBox }[];
+  products: { product: string; box: ProductBox; pin: SealedBox; keyCheck: string; keyGeneration: number; binding?: NewKeyBinding }[];
+  memberRootBoxes: ({ orgId: string } & BoundRootBox)[];
+  contactRootBox?: BoundRootBox;
   /** A password account's new password. */
   newPassword?: { authHash: string; kdf: AccountKdfParams };
   deviceId: string;
@@ -2158,7 +2361,14 @@ export interface EmergencyState {
    * key, or to the root for the account page, which is also given every
    * product's box of it, to open the key by once the root was replaced.
    */
-  myKey: { publicKey: string; box: OrgBox | null; productBoxes?: { product: string; box: OrgBox }[] } | null;
+  myKey: {
+    publicKey: string;
+    box: OrgBox | null;
+    productBoxes?: { product: string; box: OrgBox }[];
+    /** The root's word for the contact key, for the root box as it is, under the root as it is. An older server says nothing. */
+    rootBinding?: KeyBindingState | null;
+    rootChain?: KeyBindingState[];
+  } | null;
   /** The caller's own pins of others' keys: each sealed under one of their products' keys. */
   pins: { contactId: string; product: string; box: OrgBox }[];
   named: EmergencyGrant[];
@@ -2170,6 +2380,8 @@ export interface EmergencyKeyRequest {
   publicKey: string;
   /** The private half sealed to the root: required the first time, and sent again once the root was replaced. */
   rootBox?: OrgBox;
+  /** The root's word for the contact key, for `rootBox`, under the root as it is. */
+  rootBinding?: NewKeyBinding;
   /** The private half under each product's key the caller holds. */
   productBoxes?: { product: string; box: OrgBox }[];
 }

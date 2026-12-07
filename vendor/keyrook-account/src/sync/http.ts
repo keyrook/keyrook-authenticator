@@ -10,6 +10,10 @@ import type { AccountKdfParams } from './account.js';
 import type { PullResult, PushResult, RemoteRecord, SyncAdapter } from './adapter.js';
 import type {
   AppleCheckout,
+  AppleNativeFinishRequest,
+  AppleNativeFinishResponse,
+  AppleNativeStartRequest,
+  AppleNativeStartResponse,
   BillingLink,
   BillingView,
   CheckoutRequest,
@@ -110,6 +114,9 @@ import type {
   RotateRootRequest,
   SetRootRecoveryRequest,
   UpdateBoxRequest,
+  PutKeyBindingRequest,
+  RestoreKeysRequest,
+  DropPreviousKeyRequest,
   RecoverRequest,
   RecoverResetRequest,
   RecoverResponse,
@@ -128,6 +135,9 @@ import type {
   OrgInvite,
   OrgInviteRequest,
   OrgProductBoxRequest,
+  OrgRootBoxRequest,
+  ReplaceMemberKeyRequest,
+  OrgRootBindingRequest,
   OrgPullResponse,
   OrgPushRequest,
   OrgPushResponse,
@@ -594,10 +604,16 @@ export interface SignInOptions {
   familyRecovery: boolean;
   /** Plans are sold, so a page or an app may say what a paid one holds. */
   billing: boolean;
+  /**
+   * The iPhone apps, by bundle id, whose own Sign in with Apple the server
+   * takes (`appleNativeStart`). An app not listed shows no Apple button of
+   * its own. Absent when there are none, or from an older server.
+   */
+  appleApps?: string[];
 }
 
 export async function signInOptions(baseUrl: string, fetcher: Fetcher = fetch): Promise<SignInOptions> {
-  const { providers, returnBy, passkeys, secondStep, families, familyRecovery, billing } = await request<{
+  const { providers, returnBy, passkeys, secondStep, families, familyRecovery, billing, appleApps } = await request<{
     providers: string[];
     returnBy?: string[];
     passkeys?: boolean;
@@ -605,14 +621,16 @@ export async function signInOptions(baseUrl: string, fetcher: Fetcher = fetch): 
     families?: boolean;
     familyRecovery?: boolean;
     billing?: boolean;
+    appleApps?: unknown;
   }>(
     baseUrl,
     '/providers',
     { method: 'GET' },
     fetcher,
   );
+  const apps = Array.isArray(appleApps) ? appleApps.filter((id): id is string => typeof id === 'string') : [];
   return {
-    providers: providers.filter((name): name is SignInProvider => name === 'google' || name === 'github'),
+    providers: providers.filter((name): name is SignInProvider => name === 'google' || name === 'github' || name === 'apple'),
     byMessage: Array.isArray(returnBy) && returnBy.includes('message'),
     byApp: Array.isArray(returnBy) && returnBy.includes('app'),
     passkeys: passkeys === true,
@@ -620,7 +638,19 @@ export async function signInOptions(baseUrl: string, fetcher: Fetcher = fetch): 
     families: families === true,
     familyRecovery: familyRecovery === true,
     billing: billing === true,
+    // Named only when there are some, so a caller comparing the whole answer sees nothing new until Apple is offered.
+    ...(apps.length > 0 ? { appleApps: apps } : {}),
   };
+}
+
+/** An iPhone app's nonce for Apple's own sheet, bound to its challenge. */
+export function appleNativeStart(baseUrl: string, body: AppleNativeStartRequest, fetcher: Fetcher = fetch): Promise<AppleNativeStartResponse> {
+  return request<AppleNativeStartResponse>(baseUrl, '/oauth/apple/native/start', { method: 'POST', body: JSON.stringify(body) }, fetcher);
+}
+
+/** What Apple's sheet gave the app, for a ticket redeemed as any provider's (`providerSession`). */
+export function appleNativeFinish(baseUrl: string, body: AppleNativeFinishRequest, fetcher: Fetcher = fetch): Promise<AppleNativeFinishResponse> {
+  return request<AppleNativeFinishResponse>(baseUrl, '/oauth/apple/native/finish', { method: 'POST', body: JSON.stringify(body) }, fetcher);
 }
 
 /** A ticket and its verifier: a session, or a token to create the account with. */
@@ -865,7 +895,7 @@ export class HttpSyncAdapter implements SyncAdapter {
     await this.authed<void>('/account', { method: 'DELETE', body: JSON.stringify(body) });
   }
 
-  /** Adds a Google or GitHub identity the person just signed in as. */
+  /** Adds a Google, GitHub or Apple identity the person just signed in as. */
   async linkIdentity(body: LinkIdentityRequest): Promise<void> {
     await this.authed<void>('/account/identities', { method: 'POST', body: JSON.stringify(body) });
   }
@@ -969,6 +999,26 @@ export class HttpSyncAdapter implements SyncAdapter {
 
   async updateBox(body: UpdateBoxRequest): Promise<AccountKeysResponse> {
     return this.authed<AccountKeysResponse>('/account/keys/box', { method: 'PUT', body: JSON.stringify(body) });
+  }
+
+  /** The account's root and this product's key, with the key's chain from `since` on. */
+  async accountKeysSince(since: number): Promise<AccountKeysResponse> {
+    return this.authed<AccountKeysResponse>(`/account/keys?since=${encodeURIComponent(String(since))}`, { method: 'GET' });
+  }
+
+  /** The root's word for this product's key as the box is now. */
+  async putKeyBinding(body: PutKeyBindingRequest): Promise<AccountKeysResponse> {
+    return this.authed<AccountKeysResponse>('/account/keys/binding', { method: 'PUT', body: JSON.stringify(body) });
+  }
+
+  /** After the server forgot: this device's box, pin and chain sent back. */
+  async restoreKeys(body: RestoreKeysRequest): Promise<AccountKeysResponse> {
+    return this.authed<AccountKeysResponse>('/account/keys/restore', { method: 'PUT', body: JSON.stringify(body) });
+  }
+
+  /** Every record is moved under the new key: the previous key, sealed under it, goes. */
+  async dropPreviousKey(body: DropPreviousKeyRequest): Promise<void> {
+    await this.authed<void>('/account/keys/previous', { method: 'DELETE', body: JSON.stringify(body) });
   }
 
   /** What the account held before it started over, as this product sees it. */
@@ -1115,8 +1165,18 @@ export class HttpSyncAdapter implements SyncAdapter {
     await this.authed<void>(`/orgs/${encodeURIComponent(orgId)}/me/page-pin`, { method: 'PUT', body: JSON.stringify(body) });
   }
 
-  async putOrgRootBox(orgId: string, body: OrgProductBoxRequest): Promise<void> {
+  async putOrgRootBox(orgId: string, body: OrgRootBoxRequest): Promise<void> {
     await this.authed<void>(`/orgs/${encodeURIComponent(orgId)}/me/root-box`, { method: 'PUT', body: JSON.stringify(body) });
+  }
+
+  /** From the page: the caller's member key made again, and what goes with it. */
+  async replaceMemberKey(orgId: string, body: ReplaceMemberKeyRequest): Promise<OrgDetail> {
+    return this.authed<OrgDetail>(`/orgs/${encodeURIComponent(orgId)}/me/key`, { method: 'PUT', body: JSON.stringify(body) });
+  }
+
+  /** The root's word for the member key, for the root box as this device saw it. */
+  async putOrgRootBinding(orgId: string, body: OrgRootBindingRequest): Promise<void> {
+    await this.authed<void>(`/orgs/${encodeURIComponent(orgId)}/me/root-binding`, { method: 'PUT', body: JSON.stringify(body) });
   }
 
   async createCollection(orgId: string, body: CreateCollectionRequest): Promise<OrgDetail> {

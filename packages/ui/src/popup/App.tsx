@@ -90,6 +90,7 @@ function Popup() {
     <VaultScreen
       data={status.data}
       protection={status.protection}
+      keyStanding={status.keyStanding}
       mutate={mutate}
       refresh={refresh}
       startWithSignIn={signInNext}

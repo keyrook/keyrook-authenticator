@@ -89,14 +89,14 @@ describe('a key this device saw end', () => {
     const changed = await check(2, [...everyone.slice(0, 2), line(HOA, newer.publicKey)], before);
     expect(retiredKey(nextOrgPin(before, changed), hoa.publicKey)).toBe(false);
     expect(retiredKey(nextOrgPin(before, changed, [HOA]), hoa.publicKey)).toBe(true);
-    expect(retiredKey(trustedOrgPin(before, HOA, newer.publicKey), hoa.publicKey)).toBe(true);
+    expect(retiredKey(trustedOrgPin(before, HOA, newer.publicKey, MINH), hoa.publicKey)).toBe(true);
   });
 
   it('is taken again only on two screens comparing it, and that stands over the copy that had it retired', async () => {
     const { hoa, after } = await hoaWent();
     const newer = await newMemberKey();
-    const elsewhere = trustedOrgPin(after, HOA, newer.publicKey);
-    const compared = trustedOrgPin(elsewhere, HOA, hoa.publicKey);
+    const elsewhere = trustedOrgPin(after, HOA, newer.publicKey, MINH);
+    const compared = trustedOrgPin(elsewhere, HOA, hoa.publicKey, MINH);
     expect(retiredKey(compared, hoa.publicKey)).toBe(false);
     const merged = mergedOrgPins(elsewhere, compared);
     expect(retiredKey(merged, hoa.publicKey)).toBe(false);

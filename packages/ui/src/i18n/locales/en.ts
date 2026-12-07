@@ -1284,6 +1284,27 @@ export const en = {
   'ios.cameraPurpose':
     'To scan the QR code a site shows to set up two-step verification. What the camera sees never leaves the phone.',
 
+  "error.keys.refused": "The key Keyrook sent isn’t this account’s as Keyrook Authenticator knows it, so nothing was opened. Open Keyrook Authenticator where it is signed in.",
+  "error.keys.unconfirmed": "This vault’s key isn’t confirmed yet, so nothing can be changed. Open Keyrook Authenticator on your computer or phone to confirm it, or secure it here.",
+  "error.keys.replaceDue": "Your account asked for a new key. Type your account password or recovery key to make it before changing anything.",
+  "error.keys.confirmRoot": "This account’s key is new to this browser. Sign in with your recovery key to confirm it.",
+  "error.keys.secureSkipped": { one: "{count} item didn’t open, so this vault can’t be secured here.", other: "{count} items didn’t open, so this vault can’t be secured here." },
+  "error.keys.secureEnds": "The link with Passhold uses the old key. Securing here ends it, and you can turn it on again afterwards.",
+  "key.unconfirmedTitle": "This vault’s key isn’t confirmed yet",
+  "key.unconfirmedBody": "Open Keyrook Authenticator on your computer or phone to confirm it, or secure it here. Until then nothing here can be changed.",
+  "key.secure": "Secure this vault",
+  "key.secureBody": "Keyrook Authenticator makes a new key here, confirmed by your account, and moves every item under it. Type your account password or your recovery key.",
+  "key.secureEndsLink": "The link with Passhold uses the old key. Securing here ends it, and you can turn it on again afterwards.",
+  "key.secureEndsLinkUnread": "Your plan does not let Keyrook Authenticator see whether this vault is linked with Passhold. If it is, securing here ends the link.",
+  "key.secureAndEnd": "Secure and end",
+  "key.secureSkipped": { one: "{count} item didn’t open, so this vault can’t be secured here: it would be left behind. Open Keyrook Authenticator where it is signed in.", other: "{count} items didn’t open, so this vault can’t be secured here: they would be left behind. Open Keyrook Authenticator where it is signed in." },
+  "key.replaceTitle": "Your account asked for a new key",
+  "key.replaceBody": "Nothing is saved until Keyrook Authenticator makes it. Type your account password or your recovery key.",
+  "key.replace": "Make the new key",
+  "key.usePassword": "Use the account password instead",
+  "key.useRecoveryKey": "Use the recovery key instead",
+  "key.useThisKey": "Use this key",
+
   // @@UI@@
 } satisfies Record<string, Message>;
 

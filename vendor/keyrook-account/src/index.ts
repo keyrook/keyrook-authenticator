@@ -28,6 +28,10 @@ export * from './keys/product.js';
 export * from './keys/root.js';
 export * from './keys/box.js';
 export * from './keys/pin.js';
+// The root's word for each product's, member and contact key
+export * from './keys/binding.js';
+export * from './keys/chain.js';
+export * from './keys/roots.js';
 // Proof a device was removed by a holder of the product's key
 export * from './keys/removal.js';
 export * from './keys/contact.js';

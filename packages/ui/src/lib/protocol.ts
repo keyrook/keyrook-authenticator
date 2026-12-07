@@ -28,6 +28,21 @@ import { host } from '../host.js';
  */
 export type PasskeyAsks = Partial<Record<PasskeyUnlockKind, { credentialId: string; prfInput: string }>>;
 
+/** Where this device's product key stands: confirmed/writable, unconfirmed/read-only, or awaiting replacement. */
+export type KeyStanding = 'bound' | 'unconfirmed' | 'replace';
+
+/** What "Secure this vault" would skip or end, shown before the person chooses. */
+export interface KeySecureView {
+  skipped: number;
+  link: boolean;
+  linkUnread: boolean;
+}
+
+/** A sign-in met a new account root that this device has not pinned before: confirm with the recovery key. */
+export interface ConfirmRootAsked {
+  confirmRoot: { root: string };
+}
+
 /** What the popup/options pages know about the vault at any moment. */
 export type VaultStatus =
   | { state: 'uninitialized' }
@@ -58,6 +73,8 @@ export type VaultStatus =
        * (Touch ID, Windows Hello), a security key, or both.
        */
       passkeys: Record<PasskeyUnlockKind, boolean>;
+      /** Standing of Authenticator's product key on the account (omitted or 'bound' when writable). */
+      keyStanding?: KeyStanding;
     };
 
 /** How a new vault should be protected. */
@@ -150,7 +167,14 @@ export type Request =
    * again with it, since only the password opens the key; the ticket is the
    * page's to hold, and lasts five minutes.
    */
-  | { type: 'account/signIn'; email: string; password: string; secondStep?: { ticket: string; answer: SecondStepAnswer } }
+  | {
+      type: 'account/signIn';
+      email: string;
+      password: string;
+      secondStep?: { ticket: string; answer: SecondStepAnswer };
+      /** Account recovery key when confirming a new account root for a vault that pinned an earlier one. */
+      recoveryKey?: string;
+    }
   /**
    * A challenge for one of the account's passkeys to answer as a sign-in's
    * second step: the password sign-in's `ticket`, or without one the Google or
@@ -257,6 +281,10 @@ export type Request =
   | { type: 'pairing/accept'; id: string }
   | { type: 'pairing/approve'; id: string }
   | { type: 'pairing/deny'; id: string }
+  /** Product key binding actions: inspect/secure an unconfirmed key, or replace a key the account asked to replace. */
+  | { type: 'key/secureView' }
+  | { type: 'key/secure'; password?: string; recoveryKey?: string; andEnd?: boolean }
+  | { type: 'key/replace'; password?: string; recoveryKey?: string }
   /** Family shared vaults: trust a compared member key, or unlock the family key once with the account password. */
   | { type: 'family/trustMember'; orgId: string; accountId: string; memberKey: string }
   | { type: 'family/unlock'; orgId: string; password: string }
@@ -452,7 +480,9 @@ export type ResponseFor<R extends Request> = R extends { type: `provider/${strin
       : R extends { type: 'account/signUp' }
         ? SignUpResult
       : R extends { type: 'account/signIn' }
-        ? SignInResult | SecondStepAsked
+        ? SignInResult | SecondStepAsked | ConfirmRootAsked
+      : R extends { type: 'key/secureView' }
+        ? KeySecureView
       : R extends { type: 'account/passkeySignIn' }
         ? SignInResult | PasskeyToJoin
       : R extends { type: 'account/recover' }

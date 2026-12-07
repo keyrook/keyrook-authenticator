@@ -16,9 +16,10 @@ import {
   type VaultData,
   type VaultItem,
 } from '@authx/core';
-import { send, type FieldDetection, type Mutate, type TabContext } from '../lib/protocol.js';
+import { send, type FieldDetection, type KeyStanding, type Mutate, type TabContext } from '../lib/protocol.js';
 import { useCodes, useCopy, useNow } from '../components/hooks.js';
 import { KeyIcon, LockIcon, Logo, PlusIcon, SearchIcon, SettingsIcon, ShieldIcon } from '../components/icons.js';
+import { KeyNotices } from '../components/KeyNotices.js';
 import { Button, Callout, cx } from '../components/primitives.js';
 import { FamilyNotices, VaultSwitcher, type ActiveVault } from '../components/FamilyNotices.js';
 import { AccountRow } from './AccountRow.js';
@@ -43,12 +44,14 @@ import { titleOf } from '../i18n/titles.js';
 export function VaultScreen({
   data,
   protection,
+  keyStanding,
   mutate,
   refresh,
   startWithSignIn = false,
 }: {
   data: VaultData;
   protection: ProtectionMode;
+  keyStanding?: KeyStanding | undefined;
   mutate: Mutate;
   refresh: () => Promise<void>;
   /** Made a moment ago by "Already use Keyrook Authenticator? Sign in". */
@@ -296,6 +299,16 @@ export function VaultScreen({
       {syncedAs && (
         <div className="mb-2 px-1 empty:hidden app:px-4">
           <StartOverWaiting />
+        </div>
+      )}
+
+      {syncedAs && keyStanding && keyStanding !== 'bound' && (
+        <div className="mb-2 px-1 app:px-4">
+          <KeyNotices
+            standing={keyStanding}
+            hasPassword={data.account.method !== 'provider'}
+            onDone={() => void refresh()}
+          />
         </div>
       )}
 

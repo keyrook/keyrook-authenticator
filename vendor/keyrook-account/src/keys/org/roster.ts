@@ -21,6 +21,7 @@ import type { OrgRole, OrgRoster } from '../../sync/protocol.js';
 import { concatBytes, fromBase64, toBase64, utf8, wipe } from '../../util/bytes.js';
 import { assertAccountId } from '../product.js';
 import type { AccountRoot } from '../root.js';
+import { orgCompareCode } from './confirm.js';
 import { assertGeneration, ORG_PAGE_PIN_INFO, ORG_ROSTER_INFO, orgPinAad, rosterMacPrefix } from './labels.js';
 import { assertMemberPublicKey } from './member.js';
 
@@ -64,6 +65,58 @@ export interface OrgPin {
    * a retired key's boxes are taken. Absent when there are none.
    */
   seen?: Record<string, number>;
+  /**
+   * How this device knew the person's own key it names: from the root's word
+   * for that key, checked with the root (`bound`), or only as it was seen
+   * (`seen`). Absent from a pin made before devices said.
+   */
+  own?: OwnKeyEvidence;
+}
+
+/** What a pin's own key rests on (`OrgPin.own`). */
+export type OwnKeyEvidence = 'bound' | 'seen';
+
+/** `pin` saying how it knew the person's own key; absent stays absent, for a pin that never said. */
+export function pinOwn(pin: OrgPin, own: OwnKeyEvidence | undefined): OrgPin {
+  const { own: _, ...rest } = pin;
+  return own ? { ...rest, own } : rest;
+}
+
+/**
+ * What the person's own member key rests on, from where it was opened, the
+ * root's word for it as checked (`bound`, `none` with no binding, `other`
+ * when it does not check or names another key; absent when the root was not
+ * in hand), and what an earlier pin said of that same key.
+ *
+ * - The root's word for this key: `bound`.
+ * - A pin from before this sitting that knew this same key from the root's
+ *   word: `bound`, the word since gone or not. A word stripped later takes
+ *   nothing the pin knew, and is not read as "none yet".
+ * - From the root box with no word of the root's for it: a first look, read
+ *   with and nothing more, unless a pin from before devices said names it.
+ * - From the product's own box: what the pin said, or from before; read with
+ *   alone when the root's word names another key.
+ *
+ * `root` is any box anyone could seal: the root box, or a box under a key the
+ * device does not vouch for. Throws for a word of the root's for another key
+ * on a key from one.
+ */
+export function ownKeyEvidence(
+  pin: OrgPin | null,
+  accountId: string,
+  memberKey: string,
+  from: 'root' | 'product',
+  binding?: 'bound' | 'none' | 'other',
+): OwnKeyEvidence | 'before' {
+  if (binding === 'bound') return 'bound';
+  if (binding === 'other' && from === 'root') throw new Error('Your key for your family is not the one your account vouches for. Nothing was changed.');
+  // The root vouches for another key than the product's box holds: read with, never more.
+  if (binding === 'other') return 'seen';
+  const pinnedOwn = pinnedKey(pin, accountId) === memberKey;
+  if (pinnedOwn && pin?.own === 'bound') return 'bound';
+  if (pinnedOwn && pin?.own === 'seen') return 'seen';
+  if (pinnedOwn) return 'before';
+  return from === 'root' ? 'seen' : 'before';
 }
 
 /** A pinned key by account id, read as the pin's own: an id such as `__proto__` is an id, not the object's prototype. */
@@ -72,6 +125,52 @@ export const pinnedKey = (pin: OrgPin | null, accountId: string): string | undef
 
 /** Whether this device saw `memberKey` end (`OrgPin.retired`). */
 export const retiredKey = (pin: OrgPin | null, memberKey: string | undefined): boolean => memberKey !== undefined && (pin?.retired ?? []).includes(memberKey);
+
+/**
+ * Whether `memberKey`, opened as the person's own, is not what `pin` holds
+ * for them: another key pinned as theirs, or one this device saw end. Anyone
+ * can seal a key to the root's public half, and to a product's key whoever
+ * holds it, so a box that opens says nothing of who made the key inside: the
+ * pin stands until the person compares a code (`ownKeyCompare`).
+ */
+export const ownKeyChanged = (pin: OrgPin | null, accountId: string, memberKey: string): boolean => {
+  const kept = pinnedKey(pin, accountId);
+  return (kept !== undefined && kept !== memberKey) || retiredKey(pin, memberKey);
+};
+
+/** Someone in the family as the server lists them, as far as choosing whom to compare with needs. */
+interface Listed {
+  accountId: string;
+  role: string;
+  status: string;
+  memberKey: string;
+}
+
+/**
+ * Whom the person compares a code with to take their own changed key, and
+ * the code over it and the key they hold now: someone confirmed in the
+ * family, pinned with the key the server lists for them and not one this
+ * device saw end, an organiser first. The code is made over the key pinned
+ * for them, so a server that picks whom changes nothing a screen shows; their
+ * screen makes it over the key their roster lists for the person. Throws with
+ * nobody to compare with.
+ */
+export async function ownKeyCompare(
+  orgId: string,
+  pin: OrgPin | null,
+  me: { accountId: string; memberKey: string },
+  members: readonly Listed[] | undefined,
+): Promise<{ accountId: string; memberKey: string; code: string }> {
+  const able = (Array.isArray(members) ? members : []).filter((entry) => {
+    if (!entry || typeof entry.accountId !== 'string' || entry.accountId === me.accountId || entry.status !== 'confirmed') return false;
+    const kept = pinnedKey(pin, entry.accountId);
+    return kept !== undefined && kept === entry.memberKey && !retiredKey(pin, kept);
+  });
+  const chosen = able.find((entry) => entry.role === 'owner') ?? able[0];
+  if (!chosen) throw new Error('Your key for your family is not the one seen here before, and nobody else in your family can compare a code to confirm it. Nothing was changed.');
+  const them = { accountId: chosen.accountId, memberKey: chosen.memberKey };
+  return { ...them, code: await orgCompareCode(orgId, me, them) };
+}
 
 const seenOf = (pin: OrgPin | null, collectionId: string): number => (pin?.seen && Object.hasOwn(pin.seen, collectionId) ? pin.seen[collectionId]! : 0);
 
@@ -88,7 +187,8 @@ export function collectionSenderKey(pin: OrgPin | null, senderId: string, collec
 
 /** `keys` with what a pin remembers beside them, each only when it holds anything. */
 function pinWith(base: Omit<OrgPin, 'retired' | 'seen'>, retired: Set<string>, seen: Record<string, number>): OrgPin {
-  return { ...base, ...(retired.size > 0 ? { retired: [...retired].sort() } : {}), ...(Object.keys(seen).length > 0 ? { seen } : {}) };
+  const { own, ...rest } = base;
+  return { ...rest, ...(retired.size > 0 ? { retired: [...retired].sort() } : {}), ...(Object.keys(seen).length > 0 ? { seen } : {}), ...(own ? { own } : {}) };
 }
 
 /** A pin's `seen` in one record with no prototype, so `__proto__` is set as an id; the newest generation of any pin stands. */
@@ -105,20 +205,28 @@ const keysOf = (...pins: (OrgPin | null)[]): Record<string, string> => {
   return keys;
 };
 
-/** `pin`, or an empty one, with `memberKey` pinned as `accountId`'s: after the two screens showed the same code. */
-export function trustedOrgPin(pin: OrgPin | null, accountId: string, memberKey: string): OrgPin {
+/**
+ * `pin`, or an empty one, with `memberKey` pinned as `accountId`'s: after the
+ * two screens showed the same code. `self` is the account the pin belongs to:
+ * what it said of its own key was said of that key, and goes when another
+ * takes its place.
+ */
+export function trustedOrgPin(pin: OrgPin | null, accountId: string, memberKey: string, self: string): OrgPin {
   const keys = keysOf(pin);
   const retired = new Set(pin?.retired);
   const kept = pinnedKey(pin, accountId);
   if (kept !== undefined && kept !== memberKey) retired.add(kept);
   retired.delete(memberKey);
   keys[accountId] = memberKey;
-  return pinWith({ version: pin?.version ?? 0, generation: pin?.generation ?? 0, keys }, retired, seenIn(pin));
+  const own = accountId === self && kept !== memberKey ? undefined : pin?.own;
+  return pinWith({ version: pin?.version ?? 0, generation: pin?.generation ?? 0, keys, ...(own ? { own } : {}) }, retired, seenIn(pin));
 }
 
 /** Two pins of one family put together, the newest version and generation of either, `over`'s key standing where they differ. */
 export function mergedOrgPins(under: OrgPin, over: OrgPin): OrgPin {
-  const base = { version: Math.max(under.version, over.version), generation: Math.max(under.generation, over.generation), keys: keysOf(under, over) };
+  // The root's word stands only where both pins name the same own key; otherwise what the newer said, or nothing.
+  const own = under.own === over.own ? over.own : over.own === 'seen' || under.own === 'seen' ? 'seen' : undefined;
+  const base = { version: Math.max(under.version, over.version), generation: Math.max(under.generation, over.generation), keys: keysOf(under, over), ...(own ? { own } : {}) };
   const retired = new Set([...(under.retired ?? []), ...(over.retired ?? [])]);
   // What `over` took after comparing, where `under` pinned another, stands; a pin behind `under` has not seen what ended since.
   if (over.version >= under.version) {
@@ -341,7 +449,8 @@ export async function orgPinFrom(value: unknown): Promise<OrgPin> {
       seen[collectionId] = generation;
     }
   }
-  return pinWith({ version: pin.version as number, generation: pin.generation as number, keys }, retired, seen);
+  if (pin.own !== undefined && pin.own !== 'bound' && pin.own !== 'seen') throw new Error('Malformed family pin.');
+  return pinWith({ version: pin.version as number, generation: pin.generation as number, keys, ...(pin.own ? { own: pin.own } : {}) }, retired, seen);
 }
 
 /**

@@ -28,10 +28,14 @@ import {
   dismissFamilyLeft,
   exportDataKey,
   findFamilyVault,
+  heldOf,
   importDataKey,
   isValidBase32,
   keepOlderAuthenticatorWorking,
+  keyDigest,
   keyringForFile,
+  keyUnconfirmed,
+  keyWritable,
   moveGroup,
   moveItemToFamily,
   passphraseKeyring,
@@ -60,6 +64,7 @@ import {
   updateItem,
   updateSettings,
   verifyPassword,
+  type AccountRoot,
   type Keyring,
   type OwnerProof,
   type ProviderTicket,
@@ -73,15 +78,23 @@ import { trustFamilyKey, unlockFamilyWithPassword } from './family.js';
 import { platform, syncEnabled } from './platform.js';
 import { createSerialiser } from './serial.js';
 import {
+  bindAfterUnlock,
   bringBack,
   cancelStartOver,
   confirmRecoveryKey,
+  keyStandingOf,
   keyStateOf,
   keptArchives,
+  markMustReplaceOnState,
+  markReplacementDue,
   movedAddress,
+  openTypedRoot,
   productKeyOf,
   replaceAccountKey,
   replacementDue,
+  replacementDueFlag,
+  secureAccountKey,
+  secureAccountKeyView,
   startOverWaiting,
 } from './keys.js';
 import {
@@ -155,6 +168,7 @@ import type {
   VaultStatus,
 } from '@authx/ui/lib/protocol.js';
 import {
+  bindingFirstRun,
   clearSessionKey,
   clearVaultFile,
   loadSessionKey,
@@ -247,6 +261,16 @@ async function keyringFor(choice: ProtectionChoice): Promise<Keyring> {
   return choice.mode === 'device'
     ? deviceKeyring(await platform().deviceKey.getOrCreate())
     : passphraseKeyring(choice.password);
+}
+
+/** Keyring for adopting a new product key ("Secure" or replacement), keeping how this device opens. */
+async function keyringForKeyChange(unlocked: UnlockedVault, password?: string): Promise<Keyring> {
+  if (unlocked.file.protection.mode === 'device') {
+    return deviceKeyring(await platform().deviceKey.getOrCreate());
+  }
+  if (!password) fail('error.enterCurrentMasterPassword');
+  if (!(await verifyPassword(unlocked.file, password))) fail('error.currentPasswordWrong');
+  return keyringForFile(unlocked.file, password);
 }
 
 /**
@@ -365,8 +389,10 @@ async function openSession(unlocked: UnlockedVault): Promise<VaultStatus> {
   return unlockedStatus(unlocked);
 }
 
-function unlockedStatus(unlocked: UnlockedVault): VaultStatus {
+async function unlockedStatus(unlocked: UnlockedVault): Promise<VaultStatus> {
   const { file, data } = unlocked;
+  const firstRun = await bindingFirstRun();
+  const due = isSignedIn(data) ? await replacementDueFlag() : false;
   return {
     state: 'unlocked',
     data,
@@ -384,6 +410,7 @@ function unlockedStatus(unlocked: UnlockedVault): VaultStatus {
       platform: passkeyUnlockOf(file, 'platform') !== null,
       securityKey: passkeyUnlockOf(file, 'securityKey') !== null,
     },
+    ...(isSignedIn(data) ? { keyStanding: keyStandingOf(data.account.keys, firstRun, due) } : {}),
   };
 }
 
@@ -533,17 +560,31 @@ function sessionEnded(error: unknown): boolean {
  * sends everything up under the new one. A vault with a master password
  * waits for the password: sealing it again needs it (see `vault/unlock`).
  */
-async function syncInTurn(unlocked: UnlockedVault) {
+async function syncInTurn(unlocked: UnlockedVault, options?: { unlockWith?: { root: AccountRoot } }) {
   // Signed in with no session left: another call already met the 401.
   if (!(await tokenStore.get())) {
     await endSessionInTurn(unlocked);
     fail('error.signedOutElsewhere');
   }
 
-  let done = await cycleInTurn(unlocked);
-  if (done.unlocked.file.protection.mode === 'device' && (await replacementDue(done.unlocked.data).catch(() => false))) {
-    const replaced = await replaceKeyInTurn(done.unlocked, deviceKeyring(await platform().deviceKey.getOrCreate()));
-    done = await cycleInTurn(replaced);
+  let current = unlocked;
+  if (await replacementDue(current.data, false, current.dataKey).catch(() => false)) {
+    const firstRun = await bindingFirstRun();
+    const marked = markMustReplaceOnState(current.data, firstRun, await keyDigest(current.dataKey));
+    if (marked !== current.data) {
+      current = await persist(marked);
+    }
+  }
+
+  let done = await cycleInTurn(current, options);
+  // If the account asks to replace our key (including a fresh check right before pushing),
+  // record `mustReplace` inside the sealed vault so writes stop across restarts until replaced.
+  if (await replacementDue(done.unlocked.data, false, done.unlocked.dataKey).catch(() => false)) {
+    const firstRun = await bindingFirstRun();
+    const marked = markMustReplaceOnState(done.unlocked.data, firstRun, await keyDigest(done.unlocked.dataKey));
+    if (marked !== done.unlocked.data) {
+      done = { ...done, unlocked: await persist(marked) };
+    }
   }
   return { ...done, unlocked: await followAddressInTurn(done.unlocked) };
 }
@@ -569,10 +610,10 @@ async function reachedNow(data: VaultData): Promise<VaultData> {
   return moved ? updateAccount(data, { email: moved }) : data;
 }
 
-async function cycleInTurn(unlocked: UnlockedVault) {
+async function cycleInTurn(unlocked: UnlockedVault, options?: { unlockWith?: { root: AccountRoot }; readOnly?: boolean }) {
   let outcome;
   try {
-    outcome = await runSync(unlocked);
+    outcome = await runSync(unlocked, options);
   } catch (error) {
     if (sessionEnded(error)) fail(await endSessionInTurn(unlocked, error));
     throw error;
@@ -585,11 +626,11 @@ async function cycleInTurn(unlocked: UnlockedVault) {
 }
 
 /**
- * Replaces this app's key on the account, in the turn, and keeps the vault
- * sealed under the new one from that moment: the key exists nowhere else.
+ * Replaces this app's key on the account, in the turn, with the root in hand,
+ * and keeps the vault sealed under the new one from that moment.
  */
-async function replaceKeyInTurn(unlocked: UnlockedVault, keyring: Keyring): Promise<UnlockedVault> {
-  const replaced = await replaceAccountKey(unlocked, keyring);
+async function replaceKeyInTurn(unlocked: UnlockedVault, keyring: Keyring, root: AccountRoot): Promise<UnlockedVault> {
+  const replaced = await replaceAccountKey(unlocked, keyring, root);
   await saveVaultFile(replaced.file);
   const next: UnlockedVault = { file: replaced.file, dataKey: replaced.dataKey, data: replaced.data };
   keep(next);
@@ -821,18 +862,39 @@ async function answer(request: VaultRequest): Promise<unknown> {
           throw error;
         }
         const shown = await openSession(unlocked);
-        // The password is here, so a key the account asked to replace can be:
-        // the vault has to be sealed again under the new one. Not reaching the
-        // server is no reason to keep anyone from their codes; it waits.
-        if (shown.state === 'unlocked' && isSignedIn(unlocked.data) && cached === unlocked) {
+        // The password is here, so a grandfathered key can be bound once and a
+        // key the account asked to replace can be replaced with the root.
+        if (shown.state === 'unlocked' && isSignedIn(unlocked.data) && hasAccountPassword(unlocked.data) && cached === unlocked) {
+          let current = unlocked;
+          let changed = false;
           try {
-            if (await replacementDue(unlocked.data)) {
-              await replaceKeyInTurn(unlocked, keyring);
-              replaced = true;
+            const boundKeys = await bindAfterUnlock(current, request.password);
+            if (boundKeys && cached === current) {
+              current = await persist(updateAccount(current.data, { keys: boundKeys }));
+              changed = true;
+            }
+          } catch {
+            // Offline or refused: tried again at the next unlock.
+          }
+          try {
+            if (cached === current && (await replacementDue(current.data, false, current.dataKey))) {
+              const firstRun = await bindingFirstRun();
+              const marked = markMustReplaceOnState(current.data, firstRun, await keyDigest(current.dataKey));
+              if (marked !== current.data) {
+                // Seal `mustReplace` onto disk BEFORE opening the root so a failed root fetch never drops the flag.
+                current = await persist(marked);
+                changed = true;
+              }
+              if (cached === current && !keyUnconfirmed(current.data.account.keys, firstRun)) {
+                const root = await openTypedRoot(current.data, { password: request.password });
+                await replaceKeyInTurn(current, keyring, root);
+                replaced = true;
+              }
             }
           } catch {
             // Tried again the next time the password opens the vault.
           }
+          if (changed && !replaced) return status();
         }
         return replaced ? status() : shown;
       });
@@ -917,6 +979,12 @@ async function answer(request: VaultRequest): Promise<unknown> {
 
     case 'vault/mutate':
       return mutateVault(async (unlocked) => {
+        if (isSignedIn(unlocked.data) && request.mutation.op !== 'settings/update') {
+          const firstRun = await bindingFirstRun();
+          if (!keyWritable(unlocked.data.account.keys, firstRun) || (unlocked.data.account.keys && (await replacementDueFlag()))) {
+            fail(keyUnconfirmed(unlocked.data.account.keys, firstRun) ? 'error.keys.unconfirmed' : 'error.keys.replaceDue');
+          }
+        }
         const { data } = applyMutation(unlocked.data, request.mutation);
         if (request.mutation.op === 'settings/update') {
           await scheduleAutoLock(unlocked.file, data.settings.autoLockMinutes);
@@ -986,6 +1054,9 @@ async function answer(request: VaultRequest): Promise<unknown> {
             const secondStep = await ownerSecondStep(request.secondStep);
             const { unlocked: synced } = await syncInTurn(unlocked);
             const keysState = synced.data.account.keys!;
+            const firstRun = await bindingFirstRun();
+            const beforeHeld = heldOf(keysState, firstRun);
+            const dueFlag = await replacementDueFlag();
             const issuedAt = Math.max(Date.now(), (synced.data.sync.recoveryAt ?? 0) + 1);
             let nextProductKey: ReturnType<typeof productKeyOf>;
             let recoveryKey: string;
@@ -994,7 +1065,7 @@ async function answer(request: VaultRequest): Promise<unknown> {
                 if (!request.password) fail('error.enterAccountPassword');
                 const { keys } = await accountKeysFor(synced.data.account.email, request.password);
                 const replaced = await replaceRecoveryKey(adapter(), {
-                  productKey: productKeyOf(keysState, synced.dataKey),
+                  productKey: productKeyOf(keysState, synced.dataKey, firstRun, dueFlag),
                   with: { keys },
                   ...(secondStep ? { secondStep } : {}),
                 });
@@ -1003,7 +1074,7 @@ async function answer(request: VaultRequest): Promise<unknown> {
               } else {
                 if (!proof || !('reauth' in proof)) fail('error.providerHasNoPassword');
                 const replaced = await replaceAccountRoot(adapter(), {
-                  productKey: productKeyOf(keysState, synced.dataKey),
+                  productKey: productKeyOf(keysState, synced.dataKey, firstRun, dueFlag),
                   method: 'provider',
                   proof: { reauth: proof.reauth },
                   ...(secondStep ? { secondStep } : {}),
@@ -1022,11 +1093,19 @@ async function answer(request: VaultRequest): Promise<unknown> {
               }
               throw error;
             }
+            if (nextProductKey.mustReplace) await markReplacementDue(true);
             const { pendingRecoveryKey: _drop, ...baseSync } = synced.data.sync;
             void _drop;
             const data = updateAccount(
               { ...synced.data, sync: { ...baseSync, recoveryAt: issuedAt, pendingRecoveryKey: recoveryKey } },
-              { keys: keyStateOf(nextProductKey) },
+              {
+                keys: await keyStateOf(nextProductKey, {
+                  outcome: nextProductKey.vouched && !nextProductKey.mustReplace ? 'made' : 'unbound',
+                  beforeHeld,
+                  previousKey: keysState.previousKey,
+                  previousKeyVouched: keysState.previousKeyVouched,
+                }),
+              },
             );
             const sealed = await sealVault(synced.file, synced.dataKey, data);
             await saveVaultFile(sealed);
@@ -1184,9 +1263,9 @@ async function answer(request: VaultRequest): Promise<unknown> {
     case 'account/signIn': {
       const asked = await serial(async () => {
         const unlocked = await requireUnlocked();
-        const result = await signIn(unlocked, request.email, request.password, request.secondStep);
-        // Nothing changed yet: the page asks for the second step and comes back.
-        if ('secondStep' in result) return result;
+        const result = await signIn(unlocked, request.email, request.password, request.secondStep, request.recoveryKey);
+        // Nothing changed yet: the page asks for the second step or root confirmation and comes back.
+        if ('secondStep' in result || 'confirmRoot' in result) return result;
         await saveVaultFile(result.file);
         keep({ file: result.file, dataKey: result.dataKey, data: result.data });
         // The data key changed. A password-protected vault keeps it in session
@@ -1465,10 +1544,13 @@ async function answer(request: VaultRequest): Promise<unknown> {
             fail('error.accountPasswordWeak');
           }
           const secondStep = await ownerSecondStep(request.secondStep);
+          const firstRun = await bindingFirstRun();
+          const beforeHeld = heldOf(unlocked.data.account.keys, firstRun);
+          const dueFlag = await replacementDueFlag();
           let replaced: Awaited<ReturnType<typeof replaceAccountRoot>>;
           try {
             replaced = await replaceAccountRoot(adapter(), {
-              productKey: productKeyOf(unlocked.data.account.keys, unlocked.dataKey),
+              productKey: productKeyOf(unlocked.data.account.keys, unlocked.dataKey, firstRun, dueFlag),
               method: 'provider',
               proof: {
                 reauth: proof.reauth,
@@ -1482,7 +1564,8 @@ async function answer(request: VaultRequest): Promise<unknown> {
             }
             throw error;
           }
-          if (replaced.password) {
+          if (replaced.productKey.mustReplace) await markReplacementDue(true);
+          if (replaced.password && replaced.productKey.vouched === true && !replaced.productKey.mustReplace) {
             await keepOlderAuthenticatorWorking(adapter(), { keys: replaced.password.keys, productKey: replaced.productKey }).catch(() => undefined);
           }
           const { pendingRecoveryKey: _drop, ...baseSync } = unlocked.data.sync;
@@ -1490,7 +1573,12 @@ async function answer(request: VaultRequest): Promise<unknown> {
           const nextAccount = updateAccount(
             { ...unlocked.data, sync: baseSync },
             {
-              keys: keyStateOf(replaced.productKey),
+              keys: await keyStateOf(replaced.productKey, {
+                outcome: replaced.productKey.vouched && !replaced.productKey.mustReplace ? 'made' : 'unbound',
+                beforeHeld,
+                previousKey: unlocked.data.account.keys.previousKey,
+                previousKeyVouched: unlocked.data.account.keys.previousKeyVouched,
+              }),
               ...(replaced.password ? { method: 'password' } : {}),
             },
           );
@@ -1546,6 +1634,50 @@ async function answer(request: VaultRequest): Promise<unknown> {
       if (!summary) fail('error.notSignedIn');
       return summary;
     }
+
+    case 'key/secureView':
+      return withSession(async () => {
+        const unlocked = await requireUnlocked();
+        if (!isSignedIn(unlocked.data)) fail('error.notSignedIn');
+        return secureAccountKeyView(unlocked);
+      });
+
+    case 'key/secure':
+      return withSession(async () => {
+        let root: AccountRoot | null = null;
+        await serial(async () => {
+          const unlocked = await requireUnlocked();
+          if (!isSignedIn(unlocked.data)) fail('error.notSignedIn');
+          const keyring = await keyringForKeyChange(unlocked, request.password);
+          root = await openTypedRoot(unlocked.data, {
+            ...(request.password ? { password: request.password } : {}),
+            ...(request.recoveryKey ? { recoveryKey: request.recoveryKey } : {}),
+          });
+          const secured = await secureAccountKey(unlocked, keyring, root, { andEnd: request.andEnd === true });
+          await adoptInTurn(secured);
+        });
+        await serial(async () => {
+          const unlocked = await getUnlocked();
+          if (unlocked && isSignedIn(unlocked.data)) {
+            await syncInTurn(unlocked, root ? { unlockWith: { root } } : undefined);
+          }
+        });
+      });
+
+    case 'key/replace':
+      return withSession(async () => {
+        await serial(async () => {
+          const unlocked = await requireUnlocked();
+          if (!isSignedIn(unlocked.data)) fail('error.notSignedIn');
+          const keyring = await keyringForKeyChange(unlocked, request.password);
+          const root = await openTypedRoot(unlocked.data, {
+            ...(request.password ? { password: request.password } : {}),
+            ...(request.recoveryKey ? { recoveryKey: request.recoveryKey } : {}),
+          });
+          await replaceKeyInTurn(unlocked, keyring, root);
+        });
+        await syncNow();
+      });
 
     case 'family/trustMember':
       return withSession(() =>

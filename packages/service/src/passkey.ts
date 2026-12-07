@@ -34,19 +34,26 @@ import {
   adoptDataKey,
   DecryptionError,
   deviceKeyring,
+  exportDataKey,
   fromBase64,
+  heldKeyOf,
+  heldOf,
   HttpSyncAdapter,
+  keyDigest,
   logout,
   openProductKey,
   openRootWithPasskey,
   passkeyCredential,
   passkeySignIn,
   passkeySignInOptions,
+  pinnedOf,
   updateAccount,
+  type AccountKeyState,
   type AccountRoot,
   type LoginResponse,
   type PasskeySignInOptions,
   type PasskeySignInResponse,
+  type ProductKey,
   type SignInProvider,
   type TokenStore,
   type UnlockedVault,
@@ -55,9 +62,10 @@ import {
 } from '@authx/core';
 import { fail } from '@authx/ui/i18n/errors.js';
 import type { PasskeyTouchSent } from '@authx/ui/lib/protocol.js';
-import { keyStateOf, markReplacementDue, NoKeyToOpen, OpeningOnly } from './keys.js';
+import { keyStateOf, markReplacementDue, NoKeyToOpen, OpeningOnly, replacementDueFlag } from './keys.js';
 import { platform, syncEnabled } from './platform.js';
 import { joinWithSession, type ProviderStart } from './provider.js';
+import { bindingFirstRun } from './storage.js';
 import { deviceName, markEverythingPending, memoryTokens, PRODUCT, serverFetch, storeSession } from './sync.js';
 
 /** A challenge to sign in with, from the server, for this extension's origin or this app. */
@@ -151,12 +159,26 @@ async function openWithRoot(
   session: LoginResponse,
   root: AccountRoot,
   tokens: TokenStore,
-): Promise<{ key: CryptoKey; keys: ReturnType<typeof keyStateOf>; mustReplace: boolean }> {
+): Promise<{ key: CryptoKey; keys: AccountKeyState; mustReplace: boolean }> {
   const normalApi = new HttpSyncAdapter({ baseUrl: platform().syncApiUrl, tokens, fetcher: serverFetch() });
-  const held = unlocked.data.account.keys;
-  const pinned = held?.accountId === session.account.id ? held : undefined;
+  const firstRun = await bindingFirstRun();
+  const heldState = unlocked.data.account.keys;
+  const localDigest = await keyDigest(unlocked.dataKey);
+  const sameAccount = heldState?.accountId === session.account.id ? heldState : undefined;
+  const beforeHeld = sameAccount ? heldOf(sameAccount, firstRun) : null;
+  const sameLocalKey = Boolean(beforeHeld && (!beforeHeld.digest || beforeHeld.digest === localDigest));
+  const held = sameAccount ? heldKeyOf(unlocked.dataKey, beforeHeld, localDigest) : undefined;
+  const mustReplaceFlag = await replacementDueFlag();
+  const mustReplaceKey =
+    !held && sameLocalKey && (beforeHeld?.mustReplace === true || mustReplaceFlag) ? unlocked.dataKey : undefined;
+  const pinned = pinnedOf(sameAccount);
+  // Only a fresh local key (no prior account state) or an already-vouched key for this account may be bound as existingKey.
+  const existingKeyVouched =
+    !heldState ||
+    (Boolean(sameAccount) && beforeHeld?.vouched === true && sameLocalKey && !beforeHeld.mustReplace && !mustReplaceFlag);
   try {
     const serverState = await normalApi.accountKeys();
+    const existingOnly = Boolean(sameAccount && !held && (!serverState.root || serverState.root.publicKey === sameAccount.root));
     const api =
       !serverState.box && serverState.hasLegacyKey === true
         ? new OpeningOnly({ baseUrl: platform().syncApiUrl, tokens, fetcher: serverFetch() })
@@ -166,18 +188,41 @@ async function openWithRoot(
       product: PRODUCT,
       unlockWith: { root },
       existingKey: unlocked.dataKey,
-      ...(pinned ? { pinned: { root: pinned.root } } : {}),
+      existingKeyVouched,
+      ...(existingOnly ? { existingOnly: true } : {}),
+      ...(held ? { held } : {}),
+      ...(mustReplaceKey ? { mustReplaceKey } : {}),
+      ...(pinned ? { pinned } : {}),
     });
     // Another product replaced the root, and this app's key has not
     // followed: as after a password, only a device that holds it can.
     if (opened.status === 'awaiting-confirmation') fail('error.keys.awaitingConfirmation');
+    if (opened.status === 'confirm-root') fail('error.keys.confirmRoot');
+    if (opened.status === 'refused') fail('error.keys.refused');
     // No root to open it with, though the passkey opened one: the server's
     // account and its wrap disagree, and the password sorts it out.
     if (opened.status !== 'open' && opened.status !== 'joined') refuse(session);
+    const openedDigest = await keyDigest(opened.productKey.key);
+    const sameOpenedKey = Boolean(sameAccount && (beforeHeld?.digest ? beforeHeld.digest === openedDigest : openedDigest === localDigest));
+    const mustReplace =
+      (opened.status === 'open' && opened.mustReplace === true) ||
+      (sameOpenedKey && (beforeHeld?.mustReplace === true || mustReplaceFlag));
+    const productKey: ProductKey = mustReplace ? { ...opened.productKey, mustReplace: true } : opened.productKey;
+    let previousKey = sameOpenedKey ? sameAccount?.previousKey : undefined;
+    let previousKeyVouched = sameOpenedKey ? sameAccount?.previousKeyVouched : undefined;
+    if (!previousKey && opened.status === 'open' && opened.previousKey) {
+      previousKey = await exportDataKey(opened.previousKey);
+      const prevDigest = await keyDigest(opened.previousKey);
+      previousKeyVouched = (productKey.chain ?? []).some((entry) => entry.value === prevDigest);
+    }
     return {
-      key: opened.productKey.key,
-      keys: keyStateOf(opened.productKey),
-      mustReplace: opened.status === 'open' && opened.mustReplace,
+      key: productKey.key,
+      keys: await keyStateOf(productKey, {
+        outcome: opened.outcome,
+        beforeHeld: sameOpenedKey ? beforeHeld : null,
+        ...(previousKey ? { previousKey, previousKeyVouched } : {}),
+      }),
+      mustReplace,
     };
   } catch (error) {
     await endUnused(tokens);

@@ -28,6 +28,7 @@ import {
   type UnlockedVault,
 } from '../src/vault/vault.js';
 import { parseOtpUri } from '../src/otp/uri.js';
+import { keyUnconfirmed, keyWritable } from '../src/sync/held.js';
 import type { VaultItem } from '../src/vault/model.js';
 
 const PASSWORD = 'correct horse battery staple';
@@ -129,7 +130,7 @@ describe('vault lifecycle', () => {
 });
 
 describe('the account, opened again', () => {
-  it('keeps how it signs in and the keys this device pinned, and drops what is malformed', async () => {
+  it('keeps how it signs in and the keys this device pinned, and fails closed on malformed keys', async () => {
     const vault = await passwordVault();
     const keys = { accountId: 'acc-1', root: 'root-public', rootGeneration: 2, keyGeneration: 3, sheetVerifiedAt: null };
     const signedIn = updateAccount(vault.data, { email: 'a@example.com', plan: 'synced', method: 'provider', provider: 'google', keys });
@@ -146,7 +147,12 @@ describe('the account, opened again', () => {
     const opened = (await readPayload(await sealVault(vault.file, vault.dataKey, forged), vault.dataKey)).account;
     expect(opened.method).toBeUndefined();
     expect(opened.provider).toBeUndefined();
-    expect(opened.keys).toBeUndefined();
+    // Corrupt key state must never be dropped to `undefined` (which `keyWritable` treats as rootless/writable):
+    // it fails closed to an unconfirmed read-only state.
+    expect(opened.keys).toBeDefined();
+    expect(opened.keys?.held?.vouched).toBe(false);
+    expect(keyWritable(opened.keys, 0)).toBe(false);
+    expect(keyUnconfirmed(opened.keys, 0)).toBe(true);
   });
 });
 

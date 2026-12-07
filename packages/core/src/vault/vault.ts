@@ -15,6 +15,7 @@ import { DEFAULT_OTP_PARAMS } from '../otp/types.js';
 import type { ParsedOtpUri } from '../otp/uri.js';
 import { utf8 } from '../util/bytes.js';
 import { newId } from '../util/id.js';
+import { cleanHeld, isGeneration, rootsLeftOf, unconfirmedHeld } from '../sync/held.js';
 import { coversHost, writtenByOthers } from './hosts.js';
 import {
   DEFAULT_ACCOUNT,
@@ -23,6 +24,7 @@ import {
   normalizeRecoveryCodes,
   VAULT_FILE_VERSION,
   VAULT_SCHEMA_VERSION,
+  type AccountKeyState,
   type AccountState,
   type FamilyCollectionVault,
   type FamilyComparePrompt,
@@ -313,24 +315,63 @@ function migrateAccount(raw: Partial<AccountState> | undefined): AccountState {
     plan: raw?.plan ?? DEFAULT_ACCOUNT.plan,
   };
   if (raw?.method === 'password' || raw?.method === 'provider') account.method = raw.method;
-  if (raw?.provider === 'google' || raw?.provider === 'github') account.provider = raw.provider;
+  if (raw?.provider === 'google' || raw?.provider === 'github' || raw?.provider === 'apple') account.provider = raw.provider;
   const keys = raw?.keys;
-  if (
-    keys &&
-    typeof keys.accountId === 'string' &&
-    typeof keys.root === 'string' &&
-    Number.isInteger(keys.rootGeneration) &&
-    Number.isInteger(keys.keyGeneration) &&
-    (keys.sheetVerifiedAt === null || typeof keys.sheetVerifiedAt === 'number')
-  ) {
-    account.keys = {
-      accountId: keys.accountId,
-      root: keys.root,
-      rootGeneration: keys.rootGeneration,
-      keyGeneration: keys.keyGeneration,
-      sheetVerifiedAt: keys.sheetVerifiedAt,
-      ...(typeof keys.previousKey === 'string' ? { previousKey: keys.previousKey } : {}),
-    };
+  if (keys !== undefined && keys !== null) {
+    const partial = typeof keys === 'object' ? (keys as Partial<AccountKeyState>) : {};
+    const rootsLeft = rootsLeftOf(partial.rootsLeft);
+    const rawHeld = partial.held;
+    const cleanedHeld = cleanHeld(rawHeld);
+    const rawHeldObj =
+      typeof rawHeld === 'object' && rawHeld !== null ? (rawHeld as unknown as Record<string, unknown>) : null;
+    const preservedMustReplace = cleanedHeld?.mustReplace === true || rawHeldObj?.mustReplace === true;
+    const preservedDigest =
+      cleanedHeld?.digest ??
+      (typeof rawHeldObj?.digest === 'string' && rawHeldObj.digest.length > 0 && rawHeldObj.digest.length <= 128
+        ? rawHeldObj.digest
+        : undefined);
+    if (
+      typeof keys === 'object' &&
+      typeof keys.accountId === 'string' &&
+      keys.accountId.length > 0 &&
+      typeof keys.root === 'string' &&
+      keys.root.length > 0 &&
+      isGeneration(keys.rootGeneration) &&
+      isGeneration(keys.keyGeneration) &&
+      (keys.sheetVerifiedAt === null || typeof keys.sheetVerifiedAt === 'number')
+    ) {
+      // A stored `held` that fails validation must never be dropped to `undefined` (which would grandfather it):
+      // fail closed to unconfirmed (read-only) while preserving sticky `mustReplace` and `digest`.
+      const held =
+        rawHeld !== undefined
+          ? (cleanedHeld ?? unconfirmedHeld({ mustReplace: preservedMustReplace, digest: preservedDigest }))
+          : undefined;
+      account.keys = {
+        accountId: keys.accountId,
+        root: keys.root,
+        ...(rootsLeft ? { rootsLeft } : {}),
+        rootGeneration: keys.rootGeneration,
+        keyGeneration: keys.keyGeneration,
+        sheetVerifiedAt: keys.sheetVerifiedAt,
+        ...(held ? { held } : {}),
+        ...(typeof keys.previousKey === 'string' ? { previousKey: keys.previousKey } : {}),
+        ...(typeof keys.previousKey === 'string' && typeof keys.previousKeyVouched === 'boolean'
+          ? { previousKeyVouched: keys.previousKeyVouched }
+          : {}),
+      };
+    } else {
+      // Corrupt or tampered `account.keys` (e.g. non-integer keyGeneration) must never be dropped to
+      // `undefined` (which `keyWritable` treats as a rootless legacy account): fail closed to unconfirmed.
+      account.keys = {
+        accountId: typeof partial.accountId === 'string' ? partial.accountId : '',
+        root: typeof partial.root === 'string' ? partial.root : '',
+        ...(rootsLeft ? { rootsLeft } : {}),
+        rootGeneration: isGeneration(partial.rootGeneration) ? partial.rootGeneration : 0,
+        keyGeneration: isGeneration(partial.keyGeneration) ? partial.keyGeneration : 0,
+        sheetVerifiedAt: partial.sheetVerifiedAt === null || typeof partial.sheetVerifiedAt === 'number' ? partial.sheetVerifiedAt : null,
+        held: unconfirmedHeld({ mustReplace: preservedMustReplace, digest: preservedDigest }),
+      };
+    }
   }
   return account;
 }

@@ -6,7 +6,8 @@ import {
   type VaultData,
 } from '@authx/core';
 import { host } from '../host.js';
-import { send, type KeptArchive, type ProviderToPassword, type SignInResult, type SyncSummary } from '../lib/protocol.js';
+import { send, type KeptArchive, type KeyStanding, type ProviderToPassword, type SignInResult, type SyncSummary } from '../lib/protocol.js';
+import { KeyNotices } from '../components/KeyNotices.js';
 import { accountPageUrl, type AccountPageView } from '../lib/links.js';
 import { Button, Callout, Field, Spinner } from '../components/primitives.js';
 import {
@@ -35,17 +36,21 @@ import { useT } from '../i18n/react.js';
 export function AccountPanel({
   data,
   protectionMode,
+  keyStanding,
   accountRecovery,
   openOn,
+  onRefresh,
   onOpenSecurity,
   onOpenAccounts,
   onOpenBackup,
 }: {
   data: VaultData;
   protectionMode: 'device' | 'passphrase';
+  keyStanding?: KeyStanding | undefined;
   accountRecovery: boolean;
   /** The email form the popup asked for, if it asked for one. */
   openOn?: 'signIn' | 'create' | 'passkey' | 'saveKey' | null;
+  onRefresh?: () => Promise<void>;
   onOpenSecurity: () => void;
   onOpenAccounts: () => void;
   onOpenBackup: () => void;
@@ -205,6 +210,15 @@ export function AccountPanel({
       {signedIn && (
         <div className="mb-8 empty:hidden">
           <StartOverWaiting fresh />
+        </div>
+      )}
+      {signedIn && keyStanding && keyStanding !== 'bound' && (
+        <div className="mb-8">
+          <KeyNotices
+            standing={keyStanding}
+            hasPassword={!providerAccount}
+            onDone={() => void onRefresh?.()}
+          />
         </div>
       )}
       {signedIn && providerAccount && <PairingRequests provider={provider} />}

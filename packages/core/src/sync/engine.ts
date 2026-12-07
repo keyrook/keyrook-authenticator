@@ -198,6 +198,10 @@ export async function mergeRecords(
       continue;
     }
 
+    // A record at or below what this device already synced (or drained before
+    // replacing a key) is already superseded by the local edit or deletion.
+    if (record.rev <= local.syncedRev) continue;
+
     const winner = resolveConflict(
       { updatedAt: local.updatedAt, deleted: local.deletedAt !== null },
       { updatedAt: record.updatedAt, deleted: record.deleted },
@@ -266,6 +270,8 @@ export interface SyncOutcome {
   /** Accounts a pull removed, so the UI can say so rather than silently lose them. */
   deleted: number;
   serverRev: number;
+  /** True when `maxPages` was hit while `hasMore` remained true: not every record on the server was read. */
+  incomplete?: boolean;
   /**
    * The server had been restored from a backup. This cycle read everything it
    * holds again and sent back what it had lost.
@@ -290,6 +296,12 @@ export interface SyncOptions {
   previousKeys?: CryptoKey[];
   /** Guards against a server that always reports `hasMore`. */
   maxPages?: number;
+  /** Pull and merge only: never push records (e.g. under an unconfirmed key or while a replacement is due). */
+  readOnly?: boolean;
+  /** Called right before pushing pending records; returning false skips the push cleanly. */
+  beforePush?: () => Promise<boolean>;
+  /** Pull from revision 0 so every unreadable record on the server is counted (e.g. before "Secure"). */
+  fromStart?: boolean;
 }
 
 /**
@@ -328,10 +340,10 @@ async function newerRecoveryState(
  * server holds an older copy of, or none.
  */
 export async function syncOnce(data: VaultData, options: SyncOptions): Promise<SyncOutcome> {
-  const { adapter, dataKey, previousKeys = [], maxPages = 100 } = options;
+  const { adapter, dataKey, previousKeys = [], maxPages = 100, readOnly = false, fromStart = false } = options;
 
   let working = data;
-  let serverRev = data.sync.serverRev;
+  let serverRev = fromStart ? 0 : data.sync.serverRev;
   let epoch = data.sync.epoch;
   let pulled = 0;
   let conflicts = 0;
@@ -342,6 +354,7 @@ export async function syncOnce(data: VaultData, options: SyncOptions): Promise<S
   /** After a restore: the revision of each record the server still holds. */
   let held: Map<string, number> | null = null;
 
+  let complete = false;
   for (let page = 0; page < maxPages; page++) {
     let result = await adapter.pull(serverRev);
     if (page === 0 && result.epoch !== undefined && result.epoch !== epoch) {
@@ -376,8 +389,12 @@ export async function syncOnce(data: VaultData, options: SyncOptions): Promise<S
       deleted += merged.deleted;
     }
     serverRev = result.serverRev;
-    if (!result.hasMore) break;
+    if (!result.hasMore) {
+      complete = true;
+      break;
+    }
   }
+  const incomplete = !complete;
 
   if (held) {
     // What this device holds at a newer revision than the restored server
@@ -395,11 +412,11 @@ export async function syncOnce(data: VaultData, options: SyncOptions): Promise<S
     };
   }
 
-  const pending = pendingItems(working);
+  const pending = readOnly ? [] : pendingItems(working);
   let pushed = 0;
   let rejectedForLimit = 0;
 
-  if (pending.length > 0) {
+  if (pending.length > 0 && (!options.beforePush || (await options.beforePush()))) {
     const records = await Promise.all(
       pending.map((item) => itemToRecord(item, dataKey, working.sync.deviceId)),
     );
@@ -449,6 +466,108 @@ export async function syncOnce(data: VaultData, options: SyncOptions): Promise<S
     deleted,
     serverRev,
     serverRestored: held !== null,
+    ...(incomplete ? { incomplete: true } : {}),
     ...(recovery ? { recovery } : {}),
   };
+}
+
+export interface DrainedItemRev {
+  fromRev: number;
+  toRev: number;
+}
+
+/**
+ * Re-seals every remote item record still encrypted under `previousKey` onto
+ * `currentKey` before a key replacement overwrites the server's single
+ * `previous` key slot. Only remote records that open under `previousKey` (and
+ * not `currentKey`) are re-sealed with their exact remote plaintext; local
+ * unsynced user edits are never pushed under a key awaiting replacement.
+ */
+export async function drainPreviousItems(
+  adapter: SyncAdapter,
+  currentKey: CryptoKey,
+  previousKey: CryptoKey,
+  deviceId: string,
+  maxPages = 100,
+): Promise<{ complete: boolean; moved: number; revs: Map<string, DrainedItemRev> }> {
+  const revs = new Map<string, DrainedItemRev>();
+  const noteDrained = (id: string, fromRev: number, toRev: number) => {
+    const prev = revs.get(id);
+    if (!prev) {
+      revs.set(id, { fromRev, toRev });
+    } else {
+      revs.set(id, {
+        fromRev: fromRev > prev.toRev ? fromRev : prev.fromRev,
+        toRev: Math.max(prev.toRev, toRev),
+      });
+    }
+  };
+  let totalMoved = 0;
+  for (let pass = 0; pass < 8; pass++) {
+    let since = 0;
+    let epoch: string | undefined;
+    let complete = false;
+    const pulled: RemoteRecord[] = [];
+    for (let page = 0; page < maxPages; page++) {
+      const result = await adapter.pull(since);
+      if (epoch !== undefined && result.epoch !== undefined && result.epoch !== epoch) {
+        since = 0;
+        pulled.length = 0;
+        epoch = result.epoch;
+        continue;
+      }
+      pulled.push(...result.records);
+      since = result.serverRev;
+      epoch = result.epoch ?? epoch;
+      if (!result.hasMore) {
+        complete = true;
+        break;
+      }
+    }
+    if (!complete) return { complete: false, moved: totalMoved, revs };
+
+    const latest = new Map<string, RemoteRecord>();
+    for (const record of pulled) {
+      if (record.kind === 'item') latest.set(record.id, record);
+    }
+
+    const moved: RemoteRecord[] = [];
+    const candidates = new Map<string, number>();
+    for (const record of latest.values()) {
+      // Tombstones carry `box: null` and have no encryption key to migrate.
+      if (record.box === null) continue;
+      let underCurrent = false;
+      try {
+        await recordToItem(record, currentKey);
+        underCurrent = true;
+      } catch (error) {
+        if (!(error instanceof DecryptionError)) throw error;
+      }
+      if (underCurrent) continue;
+
+      let item: VaultItem | null = null;
+      try {
+        item = await recordToItem(record, previousKey);
+      } catch (error) {
+        if (!(error instanceof DecryptionError)) throw error;
+      }
+      if (!item) continue;
+
+      const nextRev = record.rev + 1;
+      moved.push(await itemToRecord({ ...item, rev: nextRev }, currentKey, deviceId));
+      candidates.set(record.id, record.rev);
+    }
+
+    if (moved.length === 0) return { complete: true, moved: totalMoved, revs };
+    for (let index = 0; index < moved.length; index += 100) {
+      const pushed = await adapter.push(moved.slice(index, index + 100), since);
+      for (const { id, rev } of pushed.accepted) {
+        const fromRev = candidates.get(id);
+        if (fromRev !== undefined) noteDrained(id, fromRev, rev);
+      }
+      since = pushed.serverRev;
+      totalMoved += pushed.accepted.length;
+    }
+  }
+  return { complete: false, moved: totalMoved, revs };
 }

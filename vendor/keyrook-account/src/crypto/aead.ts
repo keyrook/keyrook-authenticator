@@ -90,6 +90,23 @@ export async function unwrapDataKey(kek: CryptoKey, box: SealedBox): Promise<Cry
   }
 }
 
+/**
+ * A data key sealed under another data key, as `wrapDataKey` would wrap it:
+ * AES-GCM over the raw key, with nothing added. Data keys may only encrypt
+ * and decrypt, never wrap, so it is done as an encryption, which gives the
+ * same bytes.
+ */
+export async function sealDataKey(under: CryptoKey, dataKey: CryptoKey): Promise<SealedBox> {
+  return seal(under, new Uint8Array(await crypto.subtle.exportKey('raw', dataKey)));
+}
+
+/** A data key `sealDataKey` sealed. One sealed under another key fails as a `DecryptionError`. */
+export async function openDataKey(under: CryptoKey, box: SealedBox): Promise<CryptoKey> {
+  const raw = await open(under, box);
+  if (raw.length !== 32) throw new DecryptionError();
+  return crypto.subtle.importKey('raw', raw as BufferSource, { name: 'AES-GCM' }, true, ['encrypt', 'decrypt']);
+}
+
 /** Export the data key so it can be held in memory across a service-worker restart. */
 export async function exportDataKey(key: CryptoKey): Promise<string> {
   return toBase64(new Uint8Array(await crypto.subtle.exportKey('raw', key)));

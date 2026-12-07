@@ -169,6 +169,8 @@ export interface LinkOptions {
   productKey: ProductKey;
   /** The key it replaced, while that is kept: the link key is sealed again under the new one. */
   previousKey?: CryptoKey;
+  /** Called right before pushing link records; returning false skips pushing cleanly. */
+  beforePush?: () => Promise<boolean>;
   maxPages?: number;
 }
 
@@ -318,19 +320,21 @@ export async function syncLink(data: VaultData, options: LinkOptions): Promise<L
     if (!present.has(id) && seen.sum !== null) writes.push({ id, rev: seen.rev + 1, value: null, updatedAt: Date.now(), sum: null });
   }
 
-  for (let start = 0; start < writes.length; start += BATCH) {
-    const batch = writes.slice(start, start + BATCH);
-    const sealed = await Promise.all(batch.map((write) => sealLinkCode(open, write)));
-    // The cursor stays where the pull left it: what the other app wrote
-    // between that pull and this push is read next time.
-    const result = await pushLink(api, open, sealed, since);
-    const sent = new Map(batch.map((write) => [write.id, write]));
-    for (const { id, rev } of result.accepted) {
-      records[id] = { rev, sum: sent.get(id)?.sum ?? null };
-      pushed += 1;
+  if (writes.length > 0 && (!options.beforePush || (await options.beforePush()))) {
+    for (let start = 0; start < writes.length; start += BATCH) {
+      const batch = writes.slice(start, start + BATCH);
+      const sealed = await Promise.all(batch.map((write) => sealLinkCode(open, write)));
+      // The cursor stays where the pull left it: what the other app wrote
+      // between that pull and this push is read next time.
+      const result = await pushLink(api, open, sealed, since);
+      const sent = new Map(batch.map((write) => [write.id, write]));
+      for (const { id, rev } of result.accepted) {
+        records[id] = { rev, sum: sent.get(id)?.sum ?? null };
+        pushed += 1;
+      }
+      for (const record of result.conflicts) await take(record);
+      rejected += result.unreadable.length;
     }
-    for (const record of result.conflicts) await take(record);
-    rejected += result.unreadable.length;
   }
 
   const link: PassholdLink = { status: 'open', key, serverRev: since, ...(epoch !== undefined ? { epoch } : {}), records };

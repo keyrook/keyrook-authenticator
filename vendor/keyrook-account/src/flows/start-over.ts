@@ -30,7 +30,7 @@ import { beginStartOver, startOver, type HttpSyncAdapter } from '../sync/http.js
 import type { RemoteRecord } from '../sync/adapter.js';
 import type { AccountArchive, LoginResponse } from '../sync/protocol.js';
 import { deriveRecoveryAuthHash } from '../sync/recovery.js';
-import type { AccountServer, ProductKey } from './product-key.js';
+import type { AccountServer, ProductKey, StartedOverKey } from './product-key.js';
 
 /**
  * Asks to start the account over with the code emailed by
@@ -41,6 +41,12 @@ import type { AccountServer, ProductKey } from './product-key.js';
  * key now: it is the one that works afterwards. From `executesAt`, sign in
  * with the new password (or Google or GitHub); this product's key is then in
  * its box, opened as at any sign-in.
+ *
+ * `startedOver` is the key and root made here. Keep it on this device, as a
+ * key is kept, and pass it to `openProductKey` at the first sign-in after:
+ * only this device can vouch for the key, so only it binds the key, there.
+ * Drop it once an open's `productKey.root` is its root, or the start over was
+ * cancelled.
  */
 export async function startAccountOver(
   server: AccountServer,
@@ -54,7 +60,7 @@ export async function startAccountOver(
     deviceName: string;
     kdf?: AccountKdfParams;
   },
-): Promise<{ executesAt: number; recoveryKey: string; immediate?: boolean }> {
+): Promise<{ executesAt: number; recoveryKey: string; immediate?: boolean; startedOver: StartedOverKey }> {
   assertProductName(input.product);
   const begun = await beginStartOver(server.baseUrl, { email: input.email, code: input.code }, server.fetcher);
   const { accountId } = begun;
@@ -95,7 +101,7 @@ export async function startAccountOver(
     },
     server.fetcher,
   );
-  return { executesAt, recoveryKey, ...(immediate ? { immediate } : {}) };
+  return { executesAt, recoveryKey, ...(immediate ? { immediate } : {}), startedOver: { key, root: root.publicKey } };
 }
 
 /**

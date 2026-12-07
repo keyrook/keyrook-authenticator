@@ -30,6 +30,8 @@ import type { HttpSyncAdapter } from '../sync/http.js';
 import type { EmergencyGrant, EmergencyState } from '../sync/protocol.js';
 import type { RemoteRecord } from '../sync/adapter.js';
 import type { ProductKey } from './product-key.js';
+import { makeBinding } from '../keys/binding.js';
+import type { AccountRoot } from '../keys/root.js';
 import { boxFrom, wire } from './wire.js';
 
 /** What a product's device holds of emergency access once it opened its contact key. */
@@ -44,15 +46,32 @@ export interface EmergencyOpened {
  * answers `needs-root` when another product or the page made the key and
  * this one has no box of it yet: the password, a passkey or the page opens
  * the root and seals one.
+ *
+ * `root`: the root this device trusts, opened now. A key made with it in hand
+ * is bound as it is made; one made without it waits for a sign-in that opens
+ * the root, and until then nothing is handed over from it.
  */
-export async function openContactKey(api: HttpSyncAdapter, productKey: ProductKey): Promise<EmergencyOpened | { status: 'needs-root'; state: EmergencyState }> {
-  const { accountId, product, key, root } = productKey;
+export async function openContactKey(
+  api: HttpSyncAdapter,
+  productKey: ProductKey,
+  root?: AccountRoot,
+): Promise<EmergencyOpened | { status: 'needs-root'; state: EmergencyState }> {
+  const { accountId, product, key } = productKey;
+  if (root && root.publicKey !== productKey.root) throw new Error('The account’s root key is not the one this app trusts. Open this app’s key again first.');
   let state = await api.emergency();
   if (!state.myKey) {
+    // Never create a contact key or seal it under a product key this device does not vouch for
+    // or one awaiting replacement: a server-chosen product key would let the server open it.
+    if (productKey.vouched === false || productKey.mustReplace === true) {
+      return { status: 'needs-root', state };
+    }
     const made = await newContactKey();
     state = await api.putContactKey({
       publicKey: made.publicKey,
-      rootBox: wire(await sealContactKeyToRoot(made, root, accountId)),
+      rootBox: wire(await sealContactKeyToRoot(made, productKey.root, accountId)),
+      ...(root
+        ? { rootBinding: { generation: 1, previous: '', tag: await makeBinding(root, { kind: 'contact', accountId, subject: '', generation: 1, value: made.publicKey, previous: '' }) } }
+        : {}),
       productBoxes: [{ product, box: wire(await sealContactKeyUnderProduct(made, key, accountId, product)) }],
     });
     return { state, contactKey: made };
@@ -104,6 +123,9 @@ export async function emergencyCompareCode(opened: EmergencyOpened, productKey: 
  * device seal anything to it, or open anything as from it.
  */
 export async function trustEmergencyContact(api: HttpSyncAdapter, opened: EmergencyOpened, productKey: ProductKey, grant: EmergencyGrant, compared: boolean): Promise<EmergencyOpened> {
+  if (productKey.vouched === false || productKey.mustReplace === true) {
+    throw new Error('This key isn’t confirmed or must be replaced before trusting an emergency contact.');
+  }
   const otherId = otherOf(grant, productKey.accountId);
   if (!otherId || !grant.otherKey) throw new Error('They have no contact key yet.');
   const box = await sealContactPin(productKey.key, { contactKey: grant.otherKey, compared }, productKey.accountId, otherId, productKey.product);
@@ -121,6 +143,9 @@ export async function handOverEmergencyKeys(
   opened: EmergencyOpened,
   productKey: ProductKey,
 ): Promise<{ opened: EmergencyOpened; handed: string[]; compare: string[] }> {
+  if (productKey.vouched === false || productKey.mustReplace === true) {
+    return { opened, handed: [], compare: [] };
+  }
   let state = opened.state;
   const handed: string[] = [];
   const compare: string[] = [];

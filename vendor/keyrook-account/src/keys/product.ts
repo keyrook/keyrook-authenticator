@@ -11,6 +11,14 @@ import { deriveKeyCheck } from '../sync/recovery.js';
 export const AUTHENTICATOR = 'authenticator';
 export const PASSHOLD = 'passhold';
 
+/**
+ * Every product this code knows. Anyone can seal a key to the root's public
+ * half, so a box the server lists under any other name may hold a key of the
+ * server's own: what only the account holds is sealed under these products'
+ * keys alone.
+ */
+export const KNOWN_PRODUCTS: readonly string[] = [AUTHENTICATOR, PASSHOLD];
+
 /** Lower case, a letter first: names go into labels, and nothing in them may be read two ways. */
 const PRODUCT_NAME = /^[a-z][a-z0-9-]{1,30}$/;
 /** The server's own id for the account, never the email, which can change. */

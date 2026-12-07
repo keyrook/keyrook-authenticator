@@ -252,9 +252,11 @@ function Settings({
         <AccountPanel
           data={data}
           protectionMode={protection}
+          keyStanding={status.keyStanding}
           // Only on the first visit: coming back to the tab later starts on its card.
           openOn={visit === 0 && opened.account !== 'account' ? opened.account : null}
           accountRecovery={status.accountRecovery}
+          onRefresh={refresh}
           onOpenSecurity={() => go('security')}
           onOpenAccounts={() => go('accounts')}
           onOpenBackup={() => go('backup')}

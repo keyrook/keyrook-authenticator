@@ -39,6 +39,7 @@ export * from './brand/registry.js';
 
 // Sync
 export * from './sync/engine.js';
+export * from './sync/held.js';
 export * from './sync/link.js';
 export * from './sync/family.js';
 

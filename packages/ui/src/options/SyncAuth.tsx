@@ -692,6 +692,9 @@ function SignInForm({
   // The account asked for its second step: the password stays here for the
   // answer, since only it opens the key.
   const [asked, setAsked] = useState<SecondStepAsked['secondStep'] | null>(null);
+  // The account's root is new to this vault: confirm with the recovery key before taking it.
+  const [confirmRoot, setConfirmRoot] = useState(false);
+  const [recoveryKey, setRecoveryKey] = useState('');
 
   if (asked) {
     return (
@@ -700,10 +703,56 @@ function SignInForm({
         ticket={asked.ticket}
         onAnswer={async (answer) => {
           const result = await send({ type: 'account/signIn', email, password, secondStep: { ticket: asked.ticket, answer } });
-          if (!('secondStep' in result)) onSignedIn(result);
+          if ('confirmRoot' in result) {
+            setAsked(null);
+            setConfirmRoot(true);
+          } else if (!('secondStep' in result)) {
+            onSignedIn(result);
+          }
         }}
         onBack={() => setAsked(null)}
       />
+    );
+  }
+
+  if (confirmRoot) {
+    return (
+      <FormShell
+        onBack={() => {
+          setConfirmRoot(false);
+          setRecoveryKey('');
+        }}
+        title={t('intro.signIn')}
+        subtitle={t('error.keys.confirmRoot')}
+        onSubmit={() =>
+          void run(async () => {
+            if (!recoveryKey.trim()) return;
+            await askToSend();
+            const result = await send({ type: 'account/signIn', email, password, recoveryKey: recoveryKey.trim() });
+            if ('secondStep' in result) {
+              setConfirmRoot(false);
+              setAsked(result.secondStep);
+            } else if (!('confirmRoot' in result)) {
+              onSignedIn(result);
+            }
+          })
+        }
+      >
+        <div data-testid="confirm-root" className="flex flex-col gap-4">
+          <Field
+            label={t('recover.keyLabel')}
+            value={recoveryKey}
+            onChange={(event) => setRecoveryKey(event.target.value)}
+            autoComplete="off"
+            spellCheck={false}
+            autoFocus
+          />
+          {error && <Callout tone="danger">{error}</Callout>}
+          <Button type="submit" disabled={busy || !recoveryKey.trim()} className="w-full">
+            {t('key.useThisKey')}
+          </Button>
+        </div>
+      </FormShell>
     );
   }
 
@@ -718,6 +767,7 @@ function SignInForm({
           await askToSend();
           const result = await send({ type: 'account/signIn', email, password });
           if ('secondStep' in result) setAsked(result.secondStep);
+          else if ('confirmRoot' in result) setConfirmRoot(true);
           else onSignedIn(result);
         })
       }

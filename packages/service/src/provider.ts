@@ -28,19 +28,30 @@ import {
   createProviderAccount as createKeyrookProviderAccount,
   deriveRecoveryAuthHash,
   deviceKeyring,
+  exportDataKey,
   exportPairingKeys,
+  heldKeyOf,
+  heldOf,
   HttpSyncAdapter,
   importPairingKeys,
+  isGeneration,
+  keyDigest,
+  keyUnconfirmed,
+  keyWritable,
   logout,
   newPairingKeys,
   openRecoveryState,
   openRootPin,
   pairingCode,
   passphraseKeyring,
+  pinnedOf,
   providerSession,
+  rootsOf,
+  rootStanding,
   sealVault,
   signInOptions,
   SyncHttpError,
+  unconfirmedHeld,
   unwrapPairedDataKey,
   unwrapRecoveryWrap,
   updateAccount,
@@ -51,9 +62,11 @@ import {
   openProductKey,
   openRootWithRecoveryKey,
   type AccountKeyState,
+  type HeldBinding,
   type LoginResponse,
   type OwnerProof,
   type PairingSummary,
+  type ProductKey,
   type ProviderTicket,
   type SealedBox,
   type SignInProvider,
@@ -62,6 +75,7 @@ import {
   type VaultFile,
 } from '@authx/core';
 import { platform } from './platform.js';
+import { bindingFirstRun } from './storage.js';
 import { AppError, fail, knownMessage } from '@authx/ui/i18n/errors.js';
 import type { MessageKey } from '@authx/ui/i18n/locales/en.js';
 import type {
@@ -70,7 +84,7 @@ import type {
   ProviderPending as ProviderPendingView,
   SecondStepAnswer,
 } from '@authx/ui/lib/protocol.js';
-import { keyStateOf, markReplacementDue, NoKeyToOpen, OpeningOnly } from './keys.js';
+import { keyStateOf, markReplacementDue, NoKeyToOpen, OpeningOnly, replacementDueFlag } from './keys.js';
 import { finishSignInStep } from './second-step.js';
 import {
   accountDataAllowed,
@@ -125,6 +139,7 @@ export type ProviderPending =
       /** Unknown when a passkey signed in and the session named no provider: nothing to say, and nothing to ask, of one. */
       provider?: SignInProvider | undefined;
       email: string;
+      accountId?: string;
       pairing?: HeldPairing;
       /** A passkey signed in, and opened nothing here (passkey.ts): said on the page, so it reads why. */
       byPasskey?: boolean;
@@ -336,34 +351,85 @@ export const label = (provider: SignInProvider) => (provider === 'github' ? 'Git
 /**
  * Proves that `dataKey` is this account's Authenticator key — via the rooted
  * product pin (accounts with an account root), or via the legacy sealed kit
- * state for accounts created before roots.
+ * state for accounts created before roots. Never accepts an older root than
+ * this device's local record (`rootsLeft`), and records a generation only from
+ * a binding checked or made (a paired key is vouched with `generation: null`).
  */
 async function verifyAccountKey(
   dataKey: CryptoKey,
+  existingKeys: AccountKeyState | undefined,
+  { fromPairing = false, currentKey, accountId }: { fromPairing?: boolean; currentKey?: CryptoKey; accountId?: string } = {},
 ): Promise<{ ok: true; keys?: AccountKeyState; mustReplace: boolean } | { ok: false; otherDevices?: number }> {
   const held = await adapter().accountKeys().catch(() => null);
+  const firstRun = await bindingFirstRun();
   if (held?.box && held.root) {
+    if (!isGeneration(held.root.generation) || !isGeneration(held.box.keyGeneration)) {
+      return { ok: false, ...(held.otherDevices !== undefined ? { otherDevices: held.otherDevices } : {}) };
+    }
     try {
       const pin = await openRootPin(dataKey, held.box.pin, held.accountId, PRODUCT);
       if (pin.root === held.root.publicKey) {
+        const sameAccount = existingKeys?.accountId === held.accountId ? existingKeys : undefined;
+        const priorRoots = sameAccount ? rootsOf(sameAccount) : [];
+        if (priorRoots.length > 0) {
+          const standing = rootStanding(priorRoots, pin.root);
+          // Never go back to a root this device moved off; a new root requires explicit confirmation (pairing or recovery key).
+          if (standing === 'older' || (standing === 'new' && !fromPairing)) {
+            return { ok: false, ...(held.otherDevices !== undefined ? { otherDevices: held.otherDevices } : {}) };
+          }
+        }
+        const rootsLeft = priorRoots.filter((root) => root !== pin.root);
+        const newDigest = await keyDigest(dataKey);
+        const priorDigest = sameAccount?.held?.digest ?? (currentKey ? await keyDigest(currentKey) : undefined);
+        // Trust only stays with the exact same key (matched by digest); never transfer key A's vouching to key B.
+        const sameKey = Boolean(sameAccount && sameAccount.root === pin.root && priorDigest !== undefined && priorDigest === newDigest);
+        const priorHeld = sameKey ? heldOf(sameAccount, firstRun) : null;
+        let heldBinding: HeldBinding;
+        if (fromPairing) {
+          // Confirmed over a pairing code: vouched, generation stays null until a binding checks under the root.
+          heldBinding = {
+            vouched: true,
+            generation: null,
+            chain: [],
+            replacedChecks: [],
+            bound: false,
+            digest: newDigest,
+            ...(priorHeld?.mustReplace ? { mustReplace: true } : {}),
+          };
+        } else if (sameKey && priorHeld) {
+          heldBinding = { ...priorHeld, digest: newDigest };
+        } else {
+          heldBinding = unconfirmedHeld({ digest: newDigest });
+        }
+        const mustReplace = held.box.mustReplace === true || heldBinding.mustReplace === true;
+        if (mustReplace) heldBinding = { ...heldBinding, mustReplace: true };
         return {
           ok: true,
-          keys: keyStateOf({
+          keys: {
             accountId: held.accountId,
-            product: PRODUCT,
-            key: dataKey,
-            keyGeneration: held.box.keyGeneration,
             root: pin.root,
+            ...(rootsLeft.length ? { rootsLeft } : {}),
             rootGeneration: held.root.generation,
+            keyGeneration: held.box.keyGeneration,
             sheetVerifiedAt: pin.sheetVerifiedAt,
-          }),
-          mustReplace: held.box.mustReplace,
+            held: heldBinding,
+          },
+          mustReplace,
         };
       }
     } catch {
       // Not the key in the box.
     }
     return { ok: false, ...(held.otherDevices !== undefined ? { otherDevices: held.otherDevices } : {}) };
+  }
+  // Never fall back to a legacy rootless verification when this vault already pinned a rooted account
+  // and `/account/keys` errored, the pending join has no `accountId` (from a prior build), or the server
+  // hid root/box for that account: doing so would either downgrade the rooted account or carry key A's trust onto key B.
+  if (
+    existingKeys &&
+    (!held || !accountId || held.accountId === existingKeys.accountId || accountId === existingKeys.accountId)
+  ) {
+    return { ok: false, ...(held?.otherDevices !== undefined ? { otherDevices: held.otherDevices } : {}) };
   }
   const head = await adapter().pull(0);
   if (head.recovery) {
@@ -477,11 +543,22 @@ export async function joinWithSession(
   const email = session.account.email;
   await storeSession(session);
   // Signed in here before, then out: this vault already has the key.
-  const verified = await verifyAccountKey(unlocked.dataKey);
+  const verified = await verifyAccountKey(unlocked.dataKey, unlocked.data.account.keys, {
+    currentKey: unlocked.dataKey,
+    accountId: session.account.id,
+  });
   if (verified.ok) {
     await setPending(null);
     const base = signedInData(unlocked.data, email, provider);
-    const data = verified.keys ? updateAccount(base, { keys: verified.keys }) : base;
+    let nextKeys: AccountKeyState | undefined = verified.keys;
+    if (!nextKeys && unlocked.data.account.keys) {
+      const existing = unlocked.data.account.keys;
+      const localDigest = await keyDigest(unlocked.dataKey);
+      const sameKey =
+        existing.accountId === session.account.id && (!existing.held?.digest || existing.held.digest === localDigest);
+      nextKeys = sameKey ? existing : undefined;
+    }
+    const data = updateAccount(base, { keys: nextKeys });
     if (verified.mustReplace) await markReplacementDue(true);
     return { kind: 'signedIn', file: await sealVault(unlocked.file, unlocked.dataKey, data), data };
   }
@@ -490,6 +567,7 @@ export async function joinWithSession(
     kind: 'join',
     provider,
     email,
+    accountId: session.account.id,
     ...(byPasskey ? { byPasskey } : {}),
     ...(otherDevices !== undefined ? { otherDevices } : {}),
   });
@@ -531,10 +609,10 @@ export async function createProviderAccount(
       ? updateAccount(markEverythingPending(unlocked.data, pending.email), {
           method: 'password',
           provider: pending.provider,
-          keys: keyStateOf(made.productKey),
+          keys: await keyStateOf(made.productKey, { outcome: 'made' }),
         })
       : updateAccount(signedInData(unlocked.data, pending.email, pending.provider), {
-          keys: keyStateOf(made.productKey),
+          keys: await keyStateOf(made.productKey, { outcome: 'made' }),
         });
   const data = { ...signed, sync: { ...signed.sync, pendingRecoveryKey: made.recoveryKey } };
   return {
@@ -566,10 +644,15 @@ async function adopt(
   dataKey: CryptoKey,
   password: string | undefined,
   opened?: { keys: AccountKeyState; mustReplace: boolean },
+  options?: { fromPairing?: boolean },
 ) {
   let resolved = opened;
   if (!resolved) {
-    const verified = await verifyAccountKey(dataKey);
+    const verified = await verifyAccountKey(dataKey, unlocked.data.account.keys, {
+      fromPairing: options?.fromPairing === true,
+      currentKey: unlocked.dataKey,
+      accountId: pending.accountId,
+    });
     if (!verified.ok) fail('error.pairingWrongKey');
     if (verified.keys) resolved = { keys: verified.keys, mustReplace: verified.mustReplace };
   }
@@ -583,9 +666,21 @@ async function adopt(
     keyring = deviceKeyring(await platform().deviceKey.getOrCreate());
   }
   const signed = signedInData(unlocked.data, pending.email, pending.provider);
-  const data = resolved ? updateAccount(signed, { keys: resolved.keys }) : signed;
+  let nextKeys: AccountKeyState | undefined = resolved?.keys;
+  if (!nextKeys && unlocked.data.account.keys) {
+    // When no rooted key state was returned (legacy path), drop prior `account.keys`
+    // unless `pending.accountId` is present and matches both the account and key digest.
+    // A pending join saved from a prior build without `accountId` is treated as a different account.
+    const existing = unlocked.data.account.keys;
+    const newDigest = await keyDigest(dataKey);
+    const priorDigest = existing.held?.digest ?? (await keyDigest(unlocked.dataKey));
+    const sameAccount = Boolean(pending.accountId) && existing.accountId === pending.accountId;
+    if (sameAccount && newDigest === priorDigest) nextKeys = existing;
+  }
+  const data = updateAccount(signed, { keys: nextKeys });
   const file = await adoptDataKey(unlocked.file, keyring, dataKey, data);
   if (resolved) await markReplacementDue(resolved.mustReplace);
+  else if (!nextKeys) await markReplacementDue(false);
   await setPending(null);
   return { file, dataKey, data };
 }
@@ -658,7 +753,7 @@ async function openHeld(unlocked: UnlockedVault, pending: Joining, pairing: Held
     if (error instanceof DecryptionError) return forged(pending, pairing.id);
     throw error;
   }
-  return { state: 'joined' as const, ...(await adopt(unlocked, pending, dataKey, password)) };
+  return { state: 'joined' as const, ...(await adopt(unlocked, pending, dataKey, password, undefined, { fromPairing: true })) };
 }
 
 export async function pollPairing(unlocked: UnlockedVault, password?: string): Promise<PairingProgress> {
@@ -753,7 +848,22 @@ async function openedByAccountRecoveryKey(
     !held.box && held.hasLegacyKey === true
       ? new OpeningOnly({ baseUrl: platform().syncApiUrl, tokens: tokenStore, fetcher: serverFetch() })
       : normalApi;
-  const pinned = unlocked.data.account.keys?.accountId === held.accountId ? unlocked.data.account.keys : undefined;
+  const firstRun = await bindingFirstRun();
+  const heldState = unlocked.data.account.keys;
+  const localDigest = await keyDigest(unlocked.dataKey);
+  const sameAccount = heldState?.accountId === held.accountId ? heldState : undefined;
+  const beforeHeld = sameAccount ? heldOf(sameAccount, firstRun) : null;
+  const sameLocalKey = Boolean(beforeHeld && (!beforeHeld.digest || beforeHeld.digest === localDigest));
+  const heldKey = sameAccount ? heldKeyOf(unlocked.dataKey, beforeHeld, localDigest) : undefined;
+  const mustReplaceFlag = await replacementDueFlag();
+  const mustReplaceKey =
+    !heldKey && sameLocalKey && (beforeHeld?.mustReplace === true || mustReplaceFlag) ? unlocked.dataKey : undefined;
+  const pinned = pinnedOf(sameAccount);
+  // Only a fresh local key (no prior account state) or an already-vouched key for this account may be bound as existingKey.
+  const existingKeyVouched =
+    !heldState ||
+    (Boolean(sameAccount) && beforeHeld?.vouched === true && sameLocalKey && !beforeHeld.mustReplace && !mustReplaceFlag);
+  const existingOnly = Boolean(sameAccount && !heldKey && held.root.publicKey === sameAccount.root);
   let opened;
   try {
     opened = await openProductKey(api, {
@@ -761,9 +871,29 @@ async function openedByAccountRecoveryKey(
       product: PRODUCT,
       unlockWith: { root },
       existingKey: unlocked.dataKey,
+      existingKeyVouched,
+      ...(existingOnly ? { existingOnly: true } : {}),
       recoveryKeyTyped: true,
-      ...(pinned ? { pinned: { root: pinned.root } } : {}),
+      ...(heldKey ? { held: heldKey } : {}),
+      ...(mustReplaceKey ? { mustReplaceKey } : {}),
+      ...(pinned ? { pinned } : {}),
     });
+    if (
+      opened.status === 'refused' &&
+      opened.reason === 'chain' &&
+      pinned &&
+      rootStanding(pinned.roots, root.publicKey) === 'new'
+    ) {
+      opened = await openProductKey(api, {
+        accountId: held.accountId,
+        product: PRODUCT,
+        unlockWith: { root },
+        existingKey: unlocked.dataKey,
+        existingKeyVouched: false,
+        recoveryKeyTyped: true,
+        pinned,
+      });
+    }
   } catch (error) {
     if (error instanceof NoKeyToOpen) return null;
     throw error;
@@ -771,12 +901,30 @@ async function openedByAccountRecoveryKey(
   // Another product replaced the root, and this app's key has not followed:
   // only a device that holds it can seal it to the new one.
   if (opened.status === 'awaiting-confirmation') fail('error.keys.awaitingConfirmation');
+  if (opened.status === 'refused') fail('error.keys.refused');
   if (opened.status !== 'open' && opened.status !== 'joined') return null;
   await normalApi.recoveryChecked({ rootRecoveryAuthHash: await deriveRecoveryAuthHash(recoveryKey) }).catch(() => undefined);
+  const openedDigest = await keyDigest(opened.productKey.key);
+  const sameOpenedKey = Boolean(sameAccount && (beforeHeld?.digest ? beforeHeld.digest === openedDigest : openedDigest === localDigest));
+  const mustReplace =
+    (opened.status === 'open' && opened.mustReplace === true) ||
+    (sameOpenedKey && (beforeHeld?.mustReplace === true || mustReplaceFlag));
+  const productKey: ProductKey = mustReplace ? { ...opened.productKey, mustReplace: true } : opened.productKey;
+  let previousKey = sameOpenedKey ? sameAccount?.previousKey : undefined;
+  let previousKeyVouched = sameOpenedKey ? sameAccount?.previousKeyVouched : undefined;
+  if (!previousKey && opened.status === 'open' && opened.previousKey) {
+    previousKey = await exportDataKey(opened.previousKey);
+    const prevDigest = await keyDigest(opened.previousKey);
+    previousKeyVouched = (productKey.chain ?? []).some((entry) => entry.value === prevDigest);
+  }
   return {
-    dataKey: opened.productKey.key,
-    keys: keyStateOf(opened.productKey),
-    mustReplace: opened.status === 'open' && opened.mustReplace,
+    dataKey: productKey.key,
+    keys: await keyStateOf(productKey, {
+      outcome: opened.outcome,
+      beforeHeld: sameOpenedKey ? beforeHeld : null,
+      ...(previousKey ? { previousKey, previousKeyVouched } : {}),
+    }),
+    mustReplace,
   };
 }
 
@@ -833,8 +981,12 @@ export async function acceptPairing(id: string): Promise<{ code: string }> {
   return { code };
 }
 
-/** The person said the codes match: send the data key, wrapped for that browser alone. */
+/** The person said the codes match: send the data key, wrapped for that browser alone. Only a key this device vouches for may be paired. */
 export async function approvePairing(unlocked: UnlockedVault, id: string): Promise<void> {
+  const firstRun = await bindingFirstRun();
+  if (!keyWritable(unlocked.data.account.keys, firstRun) || (unlocked.data.account.keys && (await replacementDueFlag()))) {
+    fail(keyUnconfirmed(unlocked.data.account.keys, firstRun) ? 'error.keys.unconfirmed' : 'error.keys.replaceDue');
+  }
   const all = await approving();
   const held = all[id];
   if (!held) fail('error.approveAgain');

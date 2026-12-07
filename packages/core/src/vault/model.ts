@@ -1,4 +1,4 @@
-import type { KdfParams, RecoveryWrap, SealedBox } from '@keyrook/account';
+import type { KdfParams, KeyBinding, RecoveryWrap, SealedBox, SignInProvider } from '@keyrook/account';
 import type { OtpAlgorithm, OtpType } from '../otp/types.js';
 
 /**
@@ -230,7 +230,7 @@ export interface AccountState {
    */
   method?: 'password' | 'provider';
   /** For a provider account: which one. */
-  provider?: 'google' | 'github';
+  provider?: SignInProvider;
   /**
    * Keyrook Authenticator's key on the account, as this device last opened it
    * (keys per product). Absent while the account has no root — every account
@@ -240,23 +240,59 @@ export interface AccountState {
 }
 
 /**
+ * What this device vouches for of Authenticator's key (`sync/held.ts`): whether
+ * it made the key, took it over a confirmed pairing, opened it from a box
+ * whose binding checked, or held it before this build's grandfathering date.
+ * `generation` is recorded only from a binding checked or made, never from
+ * the server's box number alone; `chain` is the whole chain of bindings from
+ * the root; `replacedChecks` are the key checks of keys this device replaced.
+ */
+export interface HeldBinding {
+  vouched: boolean;
+  generation: number | null;
+  chain: KeyBinding[];
+  replacedChecks: string[];
+  /** True once a binding for this key has checked or been made under the current root. */
+  bound: boolean;
+  /** True while the account asked to replace this key and it has not been replaced yet. */
+  mustReplace?: boolean;
+  /** Digest of the exact product key this record vouches for (`productKeyDigest`). */
+  digest?: string;
+}
+
+/**
  * What this device knows of the account's keys. The root is the one it
- * pinned: a server that later reports another, or none, is caught by it.
+ * pinned, and `rootsLeft` are every root it moved off before it (oldest
+ * first): a server that later reports an older root, or none, is refused.
  */
 export interface AccountKeyState {
   accountId: string;
   /** The root's public half this device trusts. */
   root: string;
+  /** Roots this vault moved off, oldest first: never taken back. */
+  rootsLeft?: string[];
   rootGeneration: number;
   keyGeneration: number;
   /** When the recovery key was last seen protecting this product, or null. */
   sheetVerifiedAt: number | null;
+  /**
+   * What this device vouches for of the current vault key. Absent on vaults
+   * written before this build: grandfathered only while this build first ran
+   * before `GRANDFATHER_UNTIL`.
+   */
+  held?: HeldBinding;
   /**
    * The key this one replaced, raw, while records sealed under it may still
    * be on the server: kept until every record has gone up under the new one.
    * Inside the sealed payload, like every secret here.
    */
   previousKey?: string;
+  /**
+   * True when `previousKey` is named in the root's chain (an ordinary key
+   * replacement), false when "Secure" replaced an unconfirmed key: nothing
+   * except items moves across from an unvouched key.
+   */
+  previousKeyVouched?: boolean;
 }
 
 export const DEFAULT_ACCOUNT: AccountState = {

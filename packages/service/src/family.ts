@@ -7,18 +7,22 @@ import {
   assertAcceptableAccountKdf,
   DecryptionError,
   deriveAccountKeys,
+  keyUnconfirmed,
+  keyWritable,
   prelogin,
   syncFamily,
   SyncHttpError,
   trustFamilyMember,
+  type AccountRoot,
   type FamilyVaultState,
   type HttpSyncAdapter,
   type UnlockedVault,
   type VaultData,
 } from '@authx/core';
 import { fail } from '@authx/ui/i18n/errors.js';
-import { previousKeys, productKeyOf } from './keys.js';
+import { previousKeys, productKeyOf, replacementDueFlag } from './keys.js';
 import { platform } from './platform.js';
+import { bindingFirstRun } from './storage.js';
 import { adapter, isSignedIn, serverFetch } from './sync.js';
 
 export interface FamiliesSyncOutcome {
@@ -49,6 +53,9 @@ export async function syncAllFamilies(
   data: VaultData,
   dataKey: CryptoKey,
   previousKey?: CryptoKey,
+  unlockWith?: { root: AccountRoot },
+  readOnly = false,
+  beforePush?: () => Promise<boolean>,
 ): Promise<FamiliesSyncOutcome | null> {
   const keyState = data.account.keys;
   if (!keyState) return null;
@@ -66,7 +73,10 @@ export async function syncAllFamilies(
     return { data: setFamilies(data, []), pulled: 0, pushed: 0, conflicts: 0, rejectedRecords: 0, deleted: 0 };
   }
 
-  const productKey = productKeyOf(keyState, dataKey);
+  const firstRun = await bindingFirstRun();
+  const dueFlag = readOnly || (await replacementDueFlag());
+  const productKey = productKeyOf(keyState, dataKey, firstRun, dueFlag);
+  const carryPrevious = keyState.previousKeyVouched !== false ? previousKey : undefined;
   const existingById = new Map((data.families ?? []).map((entry) => [entry.orgId, entry]));
   const nextFamilies: FamilyVaultState[] = [];
   let pulled = 0;
@@ -82,7 +92,10 @@ export async function syncAllFamilies(
         orgId: org.id,
         orgName: org.name,
         role: org.role,
-        ...(previousKey ? { previousKey } : {}),
+        ...(carryPrevious ? { previousKey: carryPrevious } : {}),
+        ...(unlockWith && !readOnly && productKey.vouched && !productKey.mustReplace ? { unlockWith } : {}),
+        ...(readOnly ? { readOnly: true } : {}),
+        ...(beforePush ? { beforePush } : {}),
       });
       if (outcome.state) nextFamilies.push(outcome.state);
       pulled += outcome.pulled;
@@ -118,11 +131,15 @@ export async function trustFamilyKey(
 ): Promise<VaultData> {
   const { data, dataKey } = unlocked;
   if (!isSignedIn(data) || !data.account.keys) fail('error.notSignedIn');
+  const firstRun = await bindingFirstRun();
+  if (!keyWritable(data.account.keys, firstRun) || (await replacementDueFlag())) {
+    fail(keyUnconfirmed(data.account.keys, firstRun) ? 'error.keys.unconfirmed' : 'error.keys.replaceDue');
+  }
   const existing = (data.families ?? []).find((entry) => entry.orgId === orgId);
   if (!existing) fail('error.family.notFound');
 
-  const productKey = productKeyOf(data.account.keys, dataKey);
-  const previous = await previousKeys(data);
+  const productKey = productKeyOf(data.account.keys, dataKey, firstRun);
+  const previous = data.account.keys.previousKeyVouched !== false ? await previousKeys(data) : [];
   const pinned = await trustFamilyMember(productKey, {
     orgId,
     pinned: existing.pinned,
@@ -159,14 +176,18 @@ export async function unlockFamilyWithPassword(
 ): Promise<VaultData> {
   const { data, dataKey } = unlocked;
   if (!isSignedIn(data) || !data.account.keys) fail('error.notSignedIn');
+  const firstRun = await bindingFirstRun();
+  if (!keyWritable(data.account.keys, firstRun) || (await replacementDueFlag())) {
+    fail(keyUnconfirmed(data.account.keys, firstRun) ? 'error.keys.unconfirmed' : 'error.keys.replaceDue');
+  }
   const existing = (data.families ?? []).find((entry) => entry.orgId === orgId);
   if (!existing) fail('error.family.notFound');
 
   const kdf = await prelogin(platform().syncApiUrl, data.account.email, serverFetch());
   assertAcceptableAccountKdf(kdf);
   const keys = await deriveAccountKeys(password, kdf);
-  const productKey = productKeyOf(data.account.keys, dataKey);
-  const previous = await previousKeys(data);
+  const productKey = productKeyOf(data.account.keys, dataKey, firstRun);
+  const previous = data.account.keys.previousKeyVouched !== false ? await previousKeys(data) : [];
 
   let outcome;
   try {

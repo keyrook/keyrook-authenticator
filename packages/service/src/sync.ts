@@ -26,8 +26,12 @@ import {
   deriveKeyCheck,
   deriveRecoveryAuthHash,
   AUTHENTICATOR,
+  heldOf,
   HttpSyncAdapter,
+  isWellFormedRecoveryKey,
   keepOlderAuthenticatorWorking,
+  keyDigest,
+  keyWritable,
   namedApp,
   namedClient,
   logout,
@@ -35,6 +39,7 @@ import {
   openRootWithPassword,
   openRootWithRecoveryKey,
   passphraseKeyring,
+  pinnedOf,
   prelogin,
   recover,
   recoverAccount as recoverRootAccount,
@@ -58,7 +63,9 @@ import {
   needsSecondStep,
   type AccountKdfParams,
   type AccountRecoveryState,
+  type AccountRoot,
   type DeviceSummary,
+  type ProductKey,
   type SecondStepProof,
   type Fetcher,
   type TokenStore,
@@ -74,11 +81,22 @@ import {
   keepOnlyUnsent,
   makeDeviceRemovalProof,
 } from '@authx/core';
-import { keyStateOf, markReplacementDue, openAccountKey, previousKeys, productKeyOf, settleKeys } from './keys.js';
+import {
+  dropServerPreviousKey,
+  keyStateOf,
+  markReplacementDue,
+  openAccountKey,
+  previousKeys,
+  productKeyOf,
+  replacementDue,
+  replacementDueFlag,
+  settleKeys,
+} from './keys.js';
 import { syncAllFamilies } from './family.js';
 import { platform, syncEnabled } from './platform.js';
+import { bindingFirstRun } from './storage.js';
 import { sessionStart, tokenStore } from './tokens.js';
-import type { RemovedNotice, SecondStepAnswer, SecondStepAsked, SyncSummary } from '@authx/ui/lib/protocol.js';
+import type { ConfirmRootAsked, RemovedNotice, SecondStepAnswer, SecondStepAsked, SyncSummary } from '@authx/ui/lib/protocol.js';
 import { finishSignInStep } from './second-step.js';
 import { AppError, fail } from '@authx/ui/i18n/errors.js';
 
@@ -318,7 +336,9 @@ export async function signUp(
   );
   await storeSession(made.session);
 
-  const signed = updateAccount(markEverythingPending(unlocked.data, email), { keys: keyStateOf(made.productKey) });
+  const signed = updateAccount(markEverythingPending(unlocked.data, email), {
+    keys: await keyStateOf(made.productKey, { outcome: 'made' }),
+  });
   const data = { ...signed, sync: { ...signed.sync, pendingRecoveryKey: made.recoveryKey } };
   return {
     file: await sealVault(unlocked.file, unlocked.dataKey, data),
@@ -342,7 +362,8 @@ export async function signIn(
   email: string,
   password: string,
   secondStep?: { ticket: string; answer: SecondStepAnswer },
-): Promise<{ file: typeof unlocked.file; dataKey: CryptoKey; data: VaultData } | SecondStepAsked> {
+  confirmRootRecoveryKey?: string,
+): Promise<{ file: typeof unlocked.file; dataKey: CryptoKey; data: VaultData } | SecondStepAsked | ConfirmRootAsked> {
   const { kdf, keys } = await accountKeysFor(email, password);
   // On an account with a second step the first answer is a ticket, and the
   // page comes back with the password and the answer: only the password opens
@@ -359,10 +380,51 @@ export async function signIn(
   // The session is kept only once the key has opened: a sign-in that cannot
   // reach the key must not leave this device looking signed in without one.
   const tokens = memoryTokens(session);
-  const opened = await openAccountKey(
-    new HttpSyncAdapter({ baseUrl: platform().syncApiUrl, tokens, fetcher: serverFetch() }),
-    { session, keys, localKey: unlocked.dataKey, ...(unlocked.data.account.keys ? { pinned: unlocked.data.account.keys } : {}) },
-  );
+  const api = new HttpSyncAdapter({ baseUrl: platform().syncApiUrl, tokens, fetcher: serverFetch() });
+
+  let confirmedRoot: AccountRoot | undefined;
+  if (confirmRootRecoveryKey !== undefined) {
+    if (!isWellFormedRecoveryKey(confirmRootRecoveryKey)) {
+      await logout(platform().syncApiUrl, session.refreshToken, serverFetch()).catch(() => undefined);
+      fail('error.recoveryKeyMalformed');
+    }
+    try {
+      const serverKeys = await api.accountKeys();
+      if (serverKeys.accountId !== session.account.id || !serverKeys.root?.recoveryWrap) {
+        fail('error.noAccountSheet');
+      }
+      confirmedRoot = await openRootWithRecoveryKey(serverKeys.root.recoveryWrap, confirmRootRecoveryKey, session.account.id);
+    } catch (error) {
+      await logout(platform().syncApiUrl, session.refreshToken, serverFetch()).catch(() => undefined);
+      if (error instanceof DecryptionError) fail('error.recoveryKeyWrong');
+      throw error;
+    }
+  }
+
+  let opened;
+  try {
+    opened = await openAccountKey(api, {
+      session,
+      keys,
+      ...(confirmedRoot ? { root: confirmedRoot, recoveryKeyTyped: true } : {}),
+      localKey: unlocked.dataKey,
+      ...(unlocked.data.account.keys ? { pinned: unlocked.data.account.keys } : {}),
+    });
+  } catch (error) {
+    const heldTokens = await tokens.get();
+    if (heldTokens) await logout(platform().syncApiUrl, heldTokens.refreshToken, serverFetch()).catch(() => undefined);
+    throw error;
+  }
+
+  if (opened.kind === 'confirmRoot') {
+    const heldTokens = await tokens.get();
+    if (heldTokens) await logout(platform().syncApiUrl, heldTokens.refreshToken, serverFetch()).catch(() => undefined);
+    return { confirmRoot: { root: opened.root } };
+  }
+
+  if (confirmedRoot && confirmRootRecoveryKey) {
+    await api.recoveryChecked({ rootRecoveryAuthHash: await deriveRecoveryAuthHash(confirmRootRecoveryKey) }).catch(() => undefined);
+  }
   await storeSession({ ...(await tokens.get())!, account: session.account });
   await markReplacementDue(opened.mustReplace);
   const accountDataKey = opened.dataKey;
@@ -441,6 +503,8 @@ export async function recoverAccount(
   if (code !== undefined) {
     let finalTokens: Tokens | null = null;
     let recovered: Awaited<ReturnType<typeof recoverRootAccount>>;
+    const priorKeys = unlocked.data.account.keys;
+    const pinned = pinnedOf(priorKeys);
     try {
       recovered = await recoverRootAccount(
         { baseUrl: platform().syncApiUrl, fetcher: serverFetch() },
@@ -452,6 +516,7 @@ export async function recoverAccount(
           product: PRODUCT,
           deviceId: unlocked.data.sync.deviceId,
           deviceName: deviceName(),
+          ...(pinned ? { pinned } : {}),
         },
         (session) => {
           finalTokens = { accessToken: session.accessToken, refreshToken: session.refreshToken };
@@ -477,14 +542,28 @@ export async function recoverAccount(
       if (error instanceof DecryptionError) fail('error.recoveryKeyWrong');
       throw error;
     }
+    if (recovered.opened.status === 'refused') fail('error.keys.refused');
     if (recovered.opened.status !== 'open' && recovered.opened.status !== 'joined') {
       fail('error.recoverOnAccountPage');
     }
-    const { productKey } = recovered.opened;
+    const firstRun = await bindingFirstRun();
+    const samePrior = priorKeys?.accountId === recovered.session.account.id ? priorKeys : undefined;
+    const beforeHeld = samePrior ? heldOf(samePrior, firstRun) : null;
+    const localDigest = await keyDigest(unlocked.dataKey);
+    const openedDigest = await keyDigest(recovered.opened.productKey.key);
+    const sameOpenedKey = Boolean(samePrior && (beforeHeld?.digest ? beforeHeld.digest === openedDigest : openedDigest === localDigest));
+    const bound = recovered.opened.productKey.vouched === true && recovered.opened.outcome !== 'unbound';
+    const mustReplace =
+      (recovered.opened.status === 'open' && recovered.opened.mustReplace === true) ||
+      (sameOpenedKey && beforeHeld?.mustReplace === true);
+    const productKey: ProductKey = mustReplace ? { ...recovered.opened.productKey, mustReplace: true } : recovered.opened.productKey;
     await storeSession({ ...recovered.session, ...(finalTokens ?? {}) });
-    await keepOlderAuthenticatorWorking(adapter(), { keys: recovered.keys, productKey }).catch(() => undefined);
+    await markReplacementDue(mustReplace);
+    if (bound && !mustReplace) {
+      await keepOlderAuthenticatorWorking(adapter(), { keys: recovered.keys, productKey }).catch(() => undefined);
+    }
     const data = updateAccount(markEverythingPending(unlocked.data, email), {
-      keys: keyStateOf(productKey),
+      keys: await keyStateOf(productKey, { outcome: recovered.opened.outcome, beforeHeld: sameOpenedKey ? beforeHeld : null }),
     });
     return {
       kind: 'done',
@@ -608,12 +687,18 @@ export async function changeAccountPassword(
     }
   }
 
+  const firstRun = await bindingFirstRun();
+  const serverMustReplace = held.box?.mustReplace === true;
+  if (serverMustReplace) await markReplacementDue(true);
+  const wrapOlder =
+    !held.root ||
+    (keyWritable(unlocked.data.account.keys, firstRun) && !serverMustReplace && !(await replacementDueFlag()));
   try {
     await api.changePassword({
       currentAuthHash: current.keys.authHash,
       authHash: next.authHash,
       kdf,
-      protectedKey: await wrapDataKey(next.stretchedKey, unlocked.dataKey),
+      ...(wrapOlder ? { protectedKey: await wrapDataKey(next.stretchedKey, unlocked.dataKey) } : {}),
       ...(rootPasswordWrap ? { rootPasswordWrap } : {}),
     });
   } catch (error) {
@@ -684,21 +769,57 @@ export async function publishRecovery(
   return state;
 }
 
-export async function runSync(unlocked: UnlockedVault): Promise<{
+export async function runSync(
+  unlocked: UnlockedVault,
+  runOptions?: { unlockWith?: { root: AccountRoot }; readOnly?: boolean },
+): Promise<{
   data: VaultData;
   summary: SyncSummary;
   recovery?: AccountRecoveryState;
 }> {
   const api = adapter();
+  const firstRun = await bindingFirstRun();
+  const writable = !runOptions?.readOnly && keyWritable(unlocked.data.account.keys, firstRun) && !(await replacementDueFlag());
   const previous = await previousKeys(unlocked.data);
-  const options = { adapter: api, dataKey: unlocked.dataKey, previousKeys: previous };
+  // Before pushing any record (items, link, or family), ask `/account/keys` fresh so a
+  // `mustReplace` flag set between two syncs is honored immediately (never waiting an hour).
+  // If `/account/keys` errors, skip pushing cleanly; 401/device_removed still ends the session.
+  let freshCheck: Promise<boolean> | null = null;
+  let pushBlocked = false;
+  const beforePush = (): Promise<boolean> => {
+    if (!unlocked.data.account.keys) return Promise.resolve(true);
+    if (!freshCheck) {
+      freshCheck = (async () => {
+        try {
+          const due = await replacementDue(unlocked.data, true, unlocked.dataKey);
+          if (due) {
+            pushBlocked = true;
+            return false;
+          }
+          return true;
+        } catch (error) {
+          if (error instanceof SyncHttpError && error.status === 401 && (error.code === 'unauthorized' || error.code === 'device_removed')) {
+            throw error;
+          }
+          pushBlocked = true;
+          return false;
+        }
+      })();
+    }
+    return freshCheck;
+  };
+  const options = { adapter: api, dataKey: unlocked.dataKey, previousKeys: previous, readOnly: !writable, beforePush };
   const first = await syncOnce(unlocked.data, options);
   let data = first.data;
   const cycles = [first];
 
   // After the pull, so every account the account holds is here before the
-  // link is compared with it; and with the replaced key while it is kept.
-  const linked = await syncPassholdLink(api, data, unlocked.dataKey, previous[0]);
+  // link is compared with it; never touch the link under an unconfirmed or must-replace key.
+  const carryPrevious = data.account.keys?.previousKeyVouched !== false ? previous[0] : undefined;
+  const linked =
+    writable && !pushBlocked && (!carryPrevious || (await beforePush()))
+      ? await syncPassholdLink(api, data, unlocked.dataKey, firstRun, carryPrevious, beforePush)
+      : null;
   if (linked) {
     data = linked.data;
     // What came in from Passhold goes to this app's other devices now, not a cycle later.
@@ -708,15 +829,21 @@ export async function runSync(unlocked: UnlockedVault): Promise<{
       cycles.push(again);
     }
   }
-  const familySync = await syncAllFamilies(api, data, unlocked.dataKey, previous[0]);
+  const familyWritable =
+    writable && !pushBlocked && ((!carryPrevious && !runOptions?.unlockWith) || (await beforePush()));
+  const familySync = await syncAllFamilies(api, data, unlocked.dataKey, carryPrevious, runOptions?.unlockWith, !familyWritable, beforePush);
   if (familySync) data = familySync.data;
 
   const total = (count: (outcome: typeof first) => number) => cycles.reduce((sum, outcome) => sum + count(outcome), 0);
   // The newest kit either cycle met: the second already counts the first's as seen.
   const recovery = [...cycles].reverse().find((outcome) => outcome.recovery)?.recovery;
+  // Never drop `previous` after an incomplete, blocked, or read-only pull: records on unread pages may still be under it.
+  const incomplete = cycles.some((outcome) => outcome.incomplete);
+  const settled = !writable || pushBlocked || incomplete ? { data, dropped: false } : settleKeys(data);
+  if (settled.dropped) await dropServerPreviousKey(settled.data, unlocked.dataKey);
 
   return {
-    data: settleKeys(data),
+    data: settled.data,
     summary: {
       pulled: total((outcome) => outcome.pulled) + (familySync?.pulled ?? 0),
       pushed: total((outcome) => outcome.pushed) + (familySync?.pushed ?? 0),
@@ -733,21 +860,25 @@ export async function runSync(unlocked: UnlockedVault): Promise<{
 /**
  * One pass over the link to Passhold (core's sync/link.ts), for an account
  * with keys per product: one made before them has no root, and so no link.
- * Quiet when it fails: the switch stays as it was, every code stays here, and
- * the next cycle tries again. Only a session that ended is said, as the
- * cycle says it.
- *
- * A link that is not open is followed by whether the server sells plans,
- * which decides whether a page says anything of it (core's
- * `passholdLinkShown`). Asked after the link, not beside it: two requests at
- * once on an expired session would both spend the one refresh token.
  */
-async function syncPassholdLink(api: HttpSyncAdapter, data: VaultData, dataKey: CryptoKey, previousKey?: CryptoKey) {
+async function syncPassholdLink(
+  api: HttpSyncAdapter,
+  data: VaultData,
+  dataKey: CryptoKey,
+  firstRun: number,
+  previousKey?: CryptoKey,
+  beforePush?: () => Promise<boolean>,
+) {
   const state = data.account.keys;
   if (!state) return null;
   let linked;
   try {
-    linked = await syncLink(data, { api, productKey: productKeyOf(state, dataKey), ...(previousKey ? { previousKey } : {}) });
+    linked = await syncLink(data, {
+      api,
+      productKey: productKeyOf(state, dataKey, firstRun),
+      ...(previousKey ? { previousKey } : {}),
+      ...(beforePush ? { beforePush } : {}),
+    });
   } catch (error) {
     if (error instanceof SyncHttpError && error.status === 401) throw error;
     return null;
@@ -809,6 +940,7 @@ export async function deleteAccount(data: VaultData, proof: OwnerProof): Promise
  */
 export async function signOut(data: VaultData): Promise<VaultData> {
   await endSession();
+  await markReplacementDue(false);
   return { ...forgetAccount(data), items: [] };
 }
 

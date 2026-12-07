@@ -3,7 +3,8 @@
  * password, the recovery key, and the root itself. Each one checks the root
  * it opens against what the server reports before wrapping anything new.
  */
-import { generateDataKey, wrapDataKey } from '../crypto/aead.js';
+import { generateDataKey, sealDataKey, wrapDataKey } from '../crypto/aead.js';
+import { makeBinding, productKeyDigest, type KeyBinding } from '../keys/binding.js';
 import type { SealedBox } from '../crypto/aead.js';
 import { sealProductBox } from '../keys/box.js';
 import { openMemberKeyWithProduct, sealMemberKeyToRoot, sealMemberKeyUnderProduct, type MemberKey } from '../keys/org/member.js';
@@ -29,7 +30,26 @@ import { generateRecoveryKey } from '../sync/kit.js';
 import { recoverRoot, recoverRootReset, type HttpSyncAdapter } from '../sync/http.js';
 import type { AccountKeysResponse, LoginResponse, ProviderTicket, SecondStepProof } from '../sync/protocol.js';
 import { deriveRecoveryAuthHash } from '../sync/recovery.js';
-import { openProductKey, type AccountServer, type OpenedProductKey, type ProductKey } from './product-key.js';
+import { chainBack } from '../keys/chain.js';
+import { assertRootRecord, takeRoot } from '../keys/roots.js';
+import { openProductKey, type AccountServer, type HeldKey, type OpenedProductKey, type ProductKey } from './product-key.js';
+
+/**
+ * A chain said again by a new root, link by link, with the same generation,
+ * key and previous: the links this device checked or made under the root it
+ * held, now the new root's word too.
+ */
+async function sayAgain(root: AccountRoot, place: { kind: 'product' | 'member'; accountId: string; subject: string }, chain: readonly KeyBinding[]): Promise<KeyBinding[]> {
+  const said: KeyBinding[] = [];
+  for (const { generation, value, previous } of chain) said.push({ generation, value, previous, tag: await makeBinding(root, { ...place, generation, value, previous }) });
+  return said;
+}
+
+const asSent = (chain: readonly KeyBinding[]) => {
+  const head = chain.at(-1)!;
+  const links = chain.slice(0, -1);
+  return { generation: head.generation, previous: head.previous, tag: head.tag, ...(links.length ? { links } : {}) };
+};
 
 function assertStrongPassword(password: string): void {
   const problem = accountPasswordProblem(password);
@@ -70,6 +90,10 @@ export async function recoverAccount(
     deviceId: string;
     deviceName: string;
     kdf?: AccountKdfParams;
+    /** The key this device holds of this product and vouches for, if any. */
+    held?: HeldKey;
+    /** The roots this device took, as it keeps them itself. */
+    pinned?: { root: string; roots?: string[] };
   },
   /** The product's own adapter for the new session: its token store, its fetcher. */
   connect: (session: LoginResponse) => HttpSyncAdapter,
@@ -77,6 +101,11 @@ export async function recoverAccount(
   const recoveryAuthHash = await deriveRecoveryAuthHash(input.recoveryKey);
   const found = await recoverRoot(server.baseUrl, { email: input.email, recoveryAuthHash }, server.fetcher);
   const root = await openRootWithRecoveryKey(found.recoveryWrap, input.recoveryKey, found.accountId);
+  // An older root's recovery key, its wrap replayed, opens a root this device moved off: refused before anything is written.
+  if (input.pinned) {
+    const record = input.pinned.roots?.length ? await assertRootRecord(input.pinned.roots) : [input.pinned.root];
+    takeRoot(record, root.publicKey, 'recovery-key');
+  }
   const { kdf, keys } = await newPasswordKeys(input.newPassword, input.kdf);
   const session = await recoverRootReset(
     server.baseUrl,
@@ -99,6 +128,8 @@ export async function recoverAccount(
     product: input.product,
     unlockWith: { root },
     recoveryKeyTyped: true,
+    ...(input.held ? { held: input.held } : {}),
+    ...(input.pinned ? { pinned: input.pinned } : {}),
   });
   return { session, kdf, keys, opened };
 }
@@ -206,7 +237,8 @@ export async function replaceRecoveryKey(
   let productKey = input.productKey;
   // This product saw the recovery key made, or typed, here: its pin says so.
   // A pin names a root; one sealed to an older root waits for confirmation.
-  if (productKey.root === root.publicKey && held.box) {
+  // Nothing is written from an unvouched key or one flagged to be replaced.
+  if (productKey.root === root.publicKey && held.box && productKey.vouched !== false && !productKey.mustReplace && held.box.mustReplace !== true) {
     const now = Date.now();
     const updated = await api.updateBox({
       box: held.box.box,
@@ -254,8 +286,21 @@ export async function replaceAccountRoot(
     newRecoveryKey?: string;
     /** On an account with a second step, beside the password or the sign-in (`secondStepProof`); a code sent to the address needs none. */
     secondStep?: SecondStepProof;
+    /**
+     * For each family, the member key's chain this device checked under the
+     * root it held (`ProductFamily.memberChain`). A member key is carried to
+     * the new root only with its chain: the server takes the whole set or
+     * nothing, so without every one, the root is replaced on the account page.
+     */
+    memberChains?: Record<string, KeyBinding[]>;
   },
-): Promise<{ productKey: ProductKey; recoveryKey: string; password?: { kdf: AccountKdfParams; keys: AccountKeys } }> {
+): Promise<{
+  productKey: ProductKey;
+  recoveryKey: string;
+  password?: { kdf: AccountKdfParams; keys: AccountKeys };
+  /** Families whose member key is not under the new product key yet: `openFamily` with `previousKey` seals it there. */
+  unsealed?: string[];
+}> {
   const { accountId, product } = input.productKey;
   const root = await newAccountRoot();
   const recoveryKey = input.newRecoveryKey ?? generateRecoveryKey();
@@ -274,8 +319,64 @@ export async function replaceAccountRoot(
       throw new Error('Your key for your family does not open with this app’s key. Nothing was changed.');
     }
   }
+  // With the password, the root being replaced opens here, and each member key's binding is checked with it.
+  let before: AccountRoot | null = null;
+  if (members.length > 0 && 'keys' in input.proof && held.root?.passwordWrap && held.root.publicKey === input.productKey.root) {
+    try {
+      before = await openRootWithPassword(held.root.passwordWrap, input.proof.keys, accountId);
+    } catch {
+      before = null;
+    }
+    if (before && before.publicKey !== input.productKey.root) before = null;
+  }
   const memberRootBoxes = [];
-  for (const { orgId, member } of members) memberRootBoxes.push({ orgId, box: { ...(await sealMemberKeyToRoot(member, root.publicKey, orgId, accountId)) } });
+  for (const { orgId, member } of members) {
+    // Only a member key whose binding this device checked is carried, and with it its chain.
+    let chain = Object.hasOwn(input.memberChains ?? {}, orgId) ? input.memberChains![orgId]! : [];
+    // A chain the device kept is checked again where the old root is open: kept is not the same as checked.
+    if (chain.length > 0 && before) {
+      const statement = ({ generation, value, previous, tag }: KeyBinding) => ({ generation, value, previous, tag });
+      const place = { kind: 'member' as const, accountId, subject: orgId };
+      if (!(await chainBack(before, place, statement(chain.at(-1)!), chain.slice(0, -1).map(statement)))) chain = [];
+    }
+    if (chain.length === 0 && before) {
+      const { me } = await api.org(orgId);
+      const head = me.rootBinding;
+      if (head && head.value === member.publicKey) {
+        const statement = ({ generation, value, previous, tag }: KeyBinding) => ({ generation, value, previous, tag });
+        chain = (await chainBack(before, { kind: 'member', accountId, subject: orgId }, statement(head), (me.rootChain ?? []).map(statement))) ?? [];
+      }
+    }
+    if (chain.length === 0 || chain.at(-1)!.value !== member.publicKey || !input.productKey.vouched) {
+      throw new Error('Your key for a family can’t be carried from this app. Replace your account key on the account page instead. Nothing was changed.');
+    }
+    const said = await sayAgain(root, { kind: 'member', accountId, subject: orgId }, chain);
+    memberRootBoxes.push({ orgId, box: { ...(await sealMemberKeyToRoot(member, root.publicKey, orgId, accountId)) }, binding: asSent(said) });
+  }
+  // This product's key is bound under the new root only if it was made now, or this device vouches for it
+  // and neither this device nor the server's /account/keys response marked it for replacement.
+  const place = { kind: 'product' as const, accountId, subject: product };
+  const value = await productKeyDigest(product, key);
+  const mustReplace = !input.newProductKey && (input.productKey.mustReplace === true || held.box?.mustReplace === true);
+  let chain: KeyBinding[] = [];
+  if (input.newProductKey) {
+    const previous = await productKeyDigest(product, input.productKey.key);
+    const generation = input.productKey.keyGeneration + 1;
+    chain = [{ generation, value, previous, tag: await makeBinding(root, { ...place, generation, value, previous }) }];
+  } else if (input.productKey.vouched && !mustReplace) {
+    const kept = (input.productKey.chain ?? []).filter((link) => link.generation <= input.productKey.keyGeneration);
+    const own = kept.at(-1);
+    const previous = own && own.value === value ? own.previous : '';
+    chain = [
+      ...(await sayAgain(root, place, own && own.value === value ? kept.slice(0, -1) : [])),
+      {
+        generation: input.productKey.keyGeneration,
+        value,
+        previous,
+        tag: await makeBinding(root, { ...place, generation: input.productKey.keyGeneration, value, previous }),
+      },
+    ];
+  }
 
   const replaced = await api.rotateRoot({
     publicKey: root.publicKey,
@@ -286,7 +387,10 @@ export async function replaceAccountRoot(
     box: await sealProductBox(key, root.publicKey, accountId, product),
     pin: await sealRootPin(key, { root: root.publicKey, sheetVerifiedAt: now }, accountId, product),
     keyCheck: await deriveProductKeyCheck(product, key),
-    ...(input.newProductKey ? { previousKeyCheck: await deriveProductKeyCheck(product, input.productKey.key) } : {}),
+    ...(input.newProductKey
+      ? { previousKeyCheck: await deriveProductKeyCheck(product, input.productKey.key), previous: await sealDataKey(key, input.productKey.key) }
+      : {}),
+    ...(chain.length ? { binding: asSent(chain) } : {}),
     memberRootBoxes,
     ...('keys' in input.proof ? { authHash: input.proof.keys.authHash } : {}),
     ...('reauth' in input.proof ? { reauth: input.proof.reauth } : {}),
@@ -300,13 +404,20 @@ export async function replaceAccountRoot(
   if (replaced.accountId !== accountId || replaced.root?.publicKey !== root.publicKey) {
     throw new Error('The server answered for another account.');
   }
-  // The old product key opens the member key's box under it no more.
+  // The old product key opens the member key's box under it no more. The root is replaced by now: a family
+  // not sealed again here is said, not thrown, so the device still keeps the new root and key.
+  const unsealed: string[] = [];
   if (input.newProductKey) {
     for (const { orgId, member } of members) {
-      await api.putOrgProductBox(orgId, product, { box: { ...(await sealMemberKeyUnderProduct(member, key, orgId, accountId, product)) } });
+      try {
+        await api.putOrgProductBox(orgId, product, { box: { ...(await sealMemberKeyUnderProduct(member, key, orgId, accountId, product)) } });
+      } catch {
+        unsealed.push(orgId);
+      }
     }
   }
   return {
+    ...(unsealed.length > 0 ? { unsealed } : {}),
     productKey: {
       accountId,
       product,
@@ -315,6 +426,14 @@ export async function replaceAccountRoot(
       root: root.publicKey,
       rootGeneration: replaced.root.generation,
       sheetVerifiedAt: now,
+      vouched: input.newProductKey === true || input.productKey.vouched === true,
+      chain,
+      // Made here: the one root this device takes without being asked.
+      roots: takeRoot(input.productKey.roots ?? [input.productKey.root], root.publicKey, 'made-here'),
+      replacedChecks: input.newProductKey
+        ? [...(input.productKey.replacedChecks ?? []), await deriveProductKeyCheck(product, input.productKey.key)]
+        : (input.productKey.replacedChecks ?? []),
+      ...(mustReplace ? { mustReplace: true } : {}),
     },
     recoveryKey,
     ...(password ? { password } : {}),

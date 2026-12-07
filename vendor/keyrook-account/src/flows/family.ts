@@ -17,6 +17,12 @@
  * so in a word only they could make (`vouch.ts`), stands for that comparison.
  * A key this device saw end (`OrgPin.retired`) is someone gone's, or one they
  * replaced: it is taken for nothing new.
+ *
+ * The person's own key is held to the pin as anyone's is. Anyone can seal a
+ * key to the root's public half, so another key in their box, as after
+ * leaving the family and coming back, is taken only once they compared a
+ * code with someone this device pinned; until then nothing is sealed under
+ * the product's key, and nothing is opened with it.
  */
 import { DecryptionError, type SealedBox } from '../crypto/aead.js';
 import {
@@ -49,13 +55,20 @@ import {
   makeRoster,
   nextOrgPin,
   openOrgPin,
+  ownKeyEvidence,
+  pinOwn,
+  ownKeyChanged,
+  ownKeyCompare,
   pinnedKey,
   retiredKey,
   sealOrgPin,
   trustedOrgPin,
   type OrgPin,
+  type OwnKeyEvidence,
   type RosterCheck,
 } from '../keys/org/roster.js';
+import type { KeyBinding } from '../keys/binding.js';
+import { chainBack, succeeds } from '../keys/chain.js';
 import { vouchedFor } from '../keys/org/vouch.js';
 import { openRootWithPassword, type AccountRoot } from '../keys/root.js';
 import type { AccountKeys } from '../sync/account.js';
@@ -63,6 +76,8 @@ import { SyncHttpError, type HttpSyncAdapter } from '../sync/http.js';
 import type { OrgDetail, OrgPushResponse, OrgRecord } from '../sync/protocol.js';
 import type { ProductKey } from './product-key.js';
 import { boxFrom, wire } from './wire.js';
+
+const statement = ({ generation, value, previous, tag }: KeyBinding): KeyBinding => ({ generation, value, previous, tag });
 
 /** A collection of this product, with each of its keys the person holds. */
 export interface FamilyCollection {
@@ -101,6 +116,21 @@ export interface ProductFamily {
    */
   detail: OrgDetail;
   member: MemberKey;
+  /**
+   * What the person's own member key rests on: `bound`, the root's word for
+   * it checked with the root, now or by this device before; `before`, a pin
+   * from before devices said, under a product key this device vouches for;
+   * `seen`, nothing but the server's word (a first look, a binding withheld,
+   * or a product key not confirmed). Only `bound` and `before` write.
+   */
+  ownKey: OwnKeyEvidence | 'before';
+  /**
+   * The member key's chain under the root, checked here with the root in
+   * hand (`unlockWith`): for the device to keep with the family, and pass to
+   * `replaceAccountRoot` as `memberChains`. Absent without the root, or when
+   * the root's word did not check.
+   */
+  memberChain?: KeyBinding[];
   roster: RosterCheck;
   /** What this device keeps of the family, sealed under the product's key, to pass back to `openFamily` next time. */
   pinned: SealedBox;
@@ -122,7 +152,9 @@ export type OpenedFamily =
   /**
    * This product has no box of the member key, or one that does not open: the
    * root opens it once (`unlockWith`), or the account page gives it
-   * (`consoleFamilyKeyToApps`).
+   * (`consoleFamilyKeyToApps`). Or the person's own key is not the one this
+   * device pinned, and the root's word names it as taking another key's place:
+   * the root, once, says whether they made it again.
    */
   | { status: 'needs-root' }
   /**
@@ -130,7 +162,20 @@ export type OpenedFamily =
    * key. The two compare `code`; on a match, `trustFamilyMember` with
    * `accountId` and `memberKey`, then `openFamily` again.
    */
-  | { status: 'compare'; accountId: string; memberKey: string; code: string };
+  | { status: 'compare'; accountId: string; memberKey: string; code: string }
+  /**
+   * The person's own key, `ownKey`, is not the one this device pinned for
+   * them: they left the family and came back, or it is not theirs. Nothing is
+   * taken or written. They compare `code` with `accountId`, someone this
+   * device pinned with `memberKey`; on a match, `trustFamilyMember` with their
+   * own account id and `ownKey`, then `openFamily` again.
+   */
+  | { status: 'compare-own'; accountId: string; memberKey: string; ownKey: string; code: string };
+
+/** A family whose member key rests on the server's word alone is read, never written to. */
+function assertOwnKeyConfirmed(family: ProductFamily): void {
+  if (family.ownKey === 'seen') throw new Error('Your key for this family isn’t confirmed yet. Make it again on the account page, then compare a code with an organiser.');
+}
 
 /** A key the roster lists, read as the roster's own line: never one the server lists beside it. */
 const listedKey = (roster: RosterCheck, accountId: string): string | undefined =>
@@ -164,29 +209,28 @@ async function rootOf(api: HttpSyncAdapter, productKey: ProductKey, unlockWith: 
 
 /**
  * The member key, from this product's box; from the box under the key it
- * replaced, sealed again under the new one; or from the root, once, then kept
- * under the product's key so it is not asked again. Null when only the root
- * would open it and none was given.
+ * replaced; or from the root, once. `keep`: the caller seals it under the
+ * product's key, once it is taken, so it is not asked again. Null when only
+ * the root would open it and none was given.
  */
 async function memberKeyOf(
   api: HttpSyncAdapter,
   productKey: ProductKey,
   detail: OrgDetail,
   input: { unlockWith?: { keys: AccountKeys } | { root: AccountRoot }; previousKey?: CryptoKey },
-): Promise<MemberKey | null> {
+): Promise<{ member: MemberKey; keep: boolean; from: 'root' | 'product'; binding?: 'bound' | 'none' | 'other' } | null> {
   const orgId = detail.org.id;
   const { accountId, product } = productKey;
   const box = detail.me.productBoxes.find((entry) => entry.product === product);
   for (const key of box ? [productKey.key, ...(input.previousKey ? [input.previousKey] : [])] : []) {
-    let member: MemberKey;
     try {
-      member = await openMemberKeyWithProduct(boxFrom(box!.box), key, orgId, accountId, product);
+      // Under the key being replaced, the box may be the server's: that key may have been unbound (`secureProductKey`).
+      const previous = key !== productKey.key;
+      return { member: await openMemberKeyWithProduct(boxFrom(box!.box), key, orgId, accountId, product), keep: previous, from: previous ? 'root' : 'product' };
     } catch (error) {
       if (error instanceof DecryptionError) continue;
       throw error;
     }
-    if (key !== productKey.key) await api.putOrgProductBox(orgId, product, { box: wire(await sealMemberKeyUnderProduct(member, productKey.key, orgId, accountId, product)) });
-    return member;
   }
   if (!input.unlockWith) return null;
   const root = await rootOf(api, productKey, input.unlockWith);
@@ -197,8 +241,21 @@ async function memberKeyOf(
     if (error instanceof DecryptionError) throw new Error('Your key for your family does not open with this account’s root. Nothing was changed.');
     throw error;
   }
-  await api.putOrgProductBox(orgId, product, { box: wire(await sealMemberKeyUnderProduct(member, productKey.key, orgId, accountId, product)) });
-  return member;
+  // Anyone can seal a key to the root's public half: only the root's word, checked here, says the key is the person's.
+  return { member, keep: true, from: 'root', binding: await memberKeyBound(root, accountId, detail, member.publicKey) };
+}
+
+/**
+ * Whether the root's word for the person's member key in this family, as the
+ * server sent it, checks with `root` and names `memberKey`: `none` with no
+ * binding, `other` for one that does not check or names another key.
+ */
+async function memberKeyBound(root: AccountRoot, accountId: string, detail: OrgDetail, memberKey: string): Promise<'bound' | 'none' | 'other'> {
+  const served = detail.me.rootBinding;
+  if (!served) return 'none';
+  const statement = ({ generation, value, previous, tag }: { generation: number; value: string; previous: string; tag: string }) => ({ generation, value, previous, tag });
+  const chain = await chainBack(root, { kind: 'member', accountId, subject: detail.org.id }, statement(served), (detail.me.rootChain ?? []).map(statement));
+  return chain && served.value === memberKey ? 'bound' : 'other';
 }
 
 /**
@@ -224,11 +281,44 @@ export async function openFamily(
 ): Promise<OpenedFamily> {
   const { productKey, orgId } = input;
   const { accountId, product } = productKey;
-  const pin = input.pinned ? await pinFrom(productKey, orgId, input.pinned, input.previousKey) : null;
+  let pin = input.pinned ? await pinFrom(productKey, orgId, input.pinned, input.previousKey) : null;
   const detail = await api.org(orgId);
   if (detail.me.status !== 'confirmed') return { status: 'waiting' };
-  const member = await memberKeyOf(api, productKey, detail, input);
-  if (!member) return { status: 'needs-root' };
+  const opened = await memberKeyOf(api, productKey, detail, input);
+  if (!opened) return { status: 'needs-root' };
+  const { member } = opened;
+  if (ownKeyChanged(pin, accountId, member.publicKey)) {
+    // The root's word that this key took the place of the one pinned, as after the person made it again; a code compared otherwise.
+    const served = detail.me.rootBinding;
+    // A key whose binding names none before it, as after leaving and coming back, cannot descend from the pinned one: no need to ask for the root.
+    const named = !!served && served.value === member.publicKey && served.previous !== '' && !retiredKey(pin, member.publicKey);
+    if (named && !input.unlockWith) return { status: 'needs-root' };
+    const place = { kind: 'member' as const, accountId, subject: orgId };
+    const succeeded =
+      named && input.unlockWith && (await succeeds(await rootOf(api, productKey, input.unlockWith), place, pinnedKey(pin, accountId), statement(served!), (detail.me.rootChain ?? []).map(statement)));
+    if (!succeeded) {
+      const other = await ownKeyCompare(orgId, pin, { accountId, memberKey: member.publicKey }, detail.members);
+      return { status: 'compare-own', ...other, ownKey: member.publicKey };
+    }
+    pin = trustedOrgPin(pin, accountId, member.publicKey, accountId);
+  }
+  // A product key not confirmed may be the server's, and so may every pin and box sealed under it.
+  const confirmedKey = productKey.vouched !== false;
+  // With the root in hand, a key from this product's box is held to the root's word too.
+  const binding =
+    opened.binding ?? (input.unlockWith ? await memberKeyBound(await rootOf(api, productKey, input.unlockWith), accountId, detail, member.publicKey) : undefined);
+  const ownKey: OwnKeyEvidence | 'before' = confirmedKey ? ownKeyEvidence(pin, accountId, member.publicKey, opened.from, binding) : 'seen';
+  let memberChain: KeyBinding[] | undefined;
+  if (binding === 'bound' && input.unlockWith && detail.me.rootBinding) {
+    const root = await rootOf(api, productKey, input.unlockWith);
+    memberChain =
+      (await chainBack(root, { kind: 'member', accountId, subject: orgId }, statement(detail.me.rootBinding), (detail.me.rootChain ?? []).map(statement))) ?? undefined;
+  }
+  // A first look is read with, never sealed under the product's key: otherwise it would make its own evidence for the next visit.
+  // Nor under a product key flagged to be replaced (`mustReplace`): nothing is sealed under it.
+  if (opened.keep && confirmedKey && !productKey.mustReplace && ownKey !== 'seen') {
+    await api.putOrgProductBox(orgId, product, { box: wire(await sealMemberKeyUnderProduct(member, productKey.key, orgId, accountId, product)) });
+  }
 
   const box = detail.me.orgKeyBoxes.find((entry) => entry.generation === detail.org.generation);
   if (!box) throw new Error('You do not hold this family’s key yet: an organiser confirms you first.');
@@ -254,9 +344,9 @@ export async function openFamily(
   if (listedKey(roster, accountId) !== member.publicKey) throw new Error('The family’s list of members names another key for you.');
   if (listedKey(roster, box.senderId) !== senderKey) throw new Error('The family’s list of members does not name who sent you its key.');
 
-  // The person's own key is the one their own box opened: theirs to accept.
-  // A key an organiser compared, and said so, is taken as one compared here.
-  const compared = [accountId, ...(await vouched(roster.body.members, roster.changed))];
+  // The person's own key was held to the pin above. A key an organiser
+  // compared, and said so, is taken as one compared here.
+  const compared = await vouched(roster.body.members, roster.changed);
   const keyChanged = roster.changed.filter((id) => !compared.includes(id)).map((id) => ({ accountId: id, memberKey: listedKey(roster, id)! }));
   const handed = detail.me.collectionKeyBoxes.filter((box) => detail.collections.some((entry) => entry.id === box.collectionId && entry.product === product && box.generation <= entry.generation));
   const next = nextOrgPin(pin, roster, compared, handed);
@@ -312,8 +402,10 @@ export async function openFamily(
       product,
       detail,
       member,
+      ownKey,
+      ...(memberChain ? { memberChain } : {}),
       roster,
-      pinned: await sealOrgPin(productKey.key, next, orgId, accountId, product),
+      pinned: await sealOrgPin(productKey.key, pinOwn(next, ownKey === 'before' ? undefined : ownKey), orgId, accountId, product),
       keyChanged,
       left: leftSince(pin, roster),
       collections,
@@ -330,7 +422,8 @@ export async function familyCompareCode(family: ProductFamily, accountId: string
 
 /**
  * After the two screens showed the same code: `memberKey` pinned as theirs,
- * so what they send is taken from then on. Returns the pin to keep, for
+ * so what they send is taken from then on; after `compare-own`, the person's
+ * own `ownKey`, under their own account id. Returns the pin to keep, for
  * `openFamily`. Only ever on a match the person saw.
  */
 export async function trustFamilyMember(
@@ -339,7 +432,7 @@ export async function trustFamilyMember(
 ): Promise<SealedBox> {
   const { accountId, product } = productKey;
   const pin = input.pinned ? await pinFrom(productKey, input.orgId, input.pinned, input.previousKey) : null;
-  return sealOrgPin(productKey.key, trustedOrgPin(pin, input.accountId, input.memberKey), input.orgId, accountId, product);
+  return sealOrgPin(productKey.key, trustedOrgPin(pin, input.accountId, input.memberKey, accountId), input.orgId, accountId, product);
 }
 
 /** What `rotateFamilyKeys` did. */
@@ -378,6 +471,7 @@ export type FamilyRotation =
  * family left with no organiser: that is the page's (`consoleTakeOverFamily`).
  */
 export async function rotateFamilyKeys(api: HttpSyncAdapter, family: ProductFamily): Promise<FamilyRotation> {
+  assertOwnKeyConfirmed(family);
   const { orgId, accountId, detail, member, roster } = family;
   const organiser = detail.me.role === 'owner' && roster.body.members.find((line) => line.accountId === accountId)?.role === 'owner';
   // The family's key first, an organiser's; a member's app waits for it.
@@ -477,6 +571,7 @@ export async function sealFamilyRecord<T>(
   family: ProductFamily,
   record: { collectionId: string; id: string; kind: string; rev: number; value: T | null; updatedAt?: number; deviceId?: string },
 ): Promise<OrgRecord> {
+  assertOwnKeyConfirmed(family);
   const collection = family.collections.find((entry) => entry.id === record.collectionId);
   const key = collection?.keys.get(collection.generation);
   if (!collection || !key) throw new Error('That is not a collection of yours in this family.');
@@ -586,6 +681,7 @@ export async function pushFamily<T>(
   family: ProductFamily,
   records: OrgRecord[],
 ): Promise<{ accepted: OrgPushResponse['accepted']; conflicts: FamilyRecord<T>[]; unreadable: OrgRecord[]; rejectedForLimit: string[]; serverRev: number }> {
+  assertOwnKeyConfirmed(family);
   const pushed = await api.orgPush(family.orgId, records);
   const { records: conflicts, unreadable } = await openEach<T>(family, pushed.conflicts);
   return { accepted: pushed.accepted, conflicts, unreadable, rejectedForLimit: (pushed.rejectedForLimit ?? []).map(({ id }) => id), serverRev: pushed.serverRev };

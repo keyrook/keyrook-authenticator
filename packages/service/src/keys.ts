@@ -1,38 +1,61 @@
 /**
  * Keyrook Authenticator's key on a Keyrook account, under keys per product
- * (keyrook-account's design). The vault key is this product's key: opening it
- * at sign-in, keeping 0.3 builds signing in, and replacing it when the
- * account asks — the recovery key leaked.
+ * and product key binding (keyrook-account's docs/product-key-binding.md).
  *
  * What a device keeps of it is `AccountKeyState`, inside the sealed vault: the
- * root it pinned, which a server reporting another root, or none, cannot get
- * past; and, while a replacement is going up, the key it replaced.
+ * root it pinned, every root it moved off (`rootsLeft`), what it vouches for
+ * of the current key (`held`, with its chain and replaced checks), and while a
+ * replacement is going up, the key it replaced.
  */
 import {
+  accountRootFor,
   adoptDataKey,
+  authenticatorKeyUses,
   DecryptionError,
   deriveKeyCheck,
   deriveRecoveryAuthHash,
-  isWellFormedRecoveryKey,
-  openRootWithRecoveryKey,
-  openArchivedKey,
-  readArchivedRecords,
-  recordToItem,
+  drainPreviousItems,
+  dropPreviousKey,
   exportDataKey,
+  heldAfter,
+  heldKeyOf,
+  heldMade,
+  heldOf,
+  HttpSyncAdapter,
   importDataKey,
+  isGeneration,
+  isWellFormedRecoveryKey,
   keepOlderAuthenticatorWorking,
+  keyDigest,
+  keyUnconfirmed,
+  keyWritable,
   LINKED_APP,
+  openArchivedKey,
   openFamily,
   openLink,
+  openPreviousKey,
   openProductKey,
+  openRootPin,
+  openRootWithRecoveryKey,
+  pinnedOf,
+  productKeyOfState,
+  readArchivedRecords,
+  recordToItem,
   replaceProductKey,
+  rootsOf,
+  rootStanding,
+  secureProductKey,
+  SyncHttpError,
+  syncOnce,
   unwrapDataKey,
   updateAccount,
-  SyncHttpError,
-  HttpSyncAdapter,
   type AccountKeys,
   type AccountKeysResponse,
   type AccountKeyState,
+  type AccountRoot,
+  type BindingOutcome,
+  type DrainedItemRev,
+  type HeldBinding,
   type Keyring,
   type LoginResponse,
   type PendingStartOver,
@@ -42,18 +65,25 @@ import {
   type VaultFile,
 } from '@authx/core';
 import { platform } from './platform.js';
-import { adapter, noteSessionAccount, PRODUCT } from './sync.js';
+import { bindingFirstRun } from './storage.js';
+import { accountKeysFor, adapter, noteSessionAccount, PRODUCT } from './sync.js';
 import { fail } from '@authx/ui/i18n/errors.js';
-import type { KeptArchive } from '@authx/ui/lib/protocol.js';
+import type { KeptArchive, KeySecureView, KeyStanding } from '@authx/ui/lib/protocol.js';
 
-export interface OpenedAccountKey {
-  /** The account's key for this product: the vault's key from now on. */
-  dataKey: CryptoKey;
-  /** Absent while the account has no root, as every account made before 0.4. */
-  keys?: AccountKeyState;
-  /** The account asks for the key to be replaced (`replaceAccountKey`). */
-  mustReplace: boolean;
-}
+export type OpenedAccountKey =
+  | {
+      kind: 'opened';
+      /** The account's key for this product: the vault's key from now on. */
+      dataKey: CryptoKey;
+      /** Absent while the account has no root, as every account made before 0.4. */
+      keys?: AccountKeyState;
+      /** The account asks for the key to be replaced (`replaceAccountKey`). */
+      mustReplace: boolean;
+    }
+  | {
+      kind: 'confirmRoot';
+      root: string;
+    };
 
 /** Thrown in place of making this app's key: whatever opened the root opens the one on the account, or nothing. */
 export class NoKeyToOpen extends Error {}
@@ -70,76 +100,176 @@ export class OpeningOnly extends HttpSyncAdapter {
   }
 }
 
-export function keyStateOf(productKey: ProductKey, previousKey?: string): AccountKeyState {
+export async function keyStateOf(
+  productKey: ProductKey,
+  options?: {
+    outcome?: BindingOutcome;
+    beforeHeld?: HeldBinding | null;
+    previousKey?: string;
+    previousKeyVouched?: boolean;
+  },
+): Promise<AccountKeyState> {
+  if (!isGeneration(productKey.rootGeneration) || !isGeneration(productKey.keyGeneration)) {
+    throw new Error('The server reported an invalid key generation.');
+  }
+  const rootsLeft = (productKey.roots ?? []).filter((root) => root !== productKey.root);
+  const digest = await keyDigest(productKey.key);
+  const held = options?.outcome
+    ? heldAfter(productKey, options.outcome, options.beforeHeld ?? null, digest)
+    : heldMade(productKey, digest);
   return {
     accountId: productKey.accountId,
     root: productKey.root,
+    ...(rootsLeft.length ? { rootsLeft } : {}),
     rootGeneration: productKey.rootGeneration,
     keyGeneration: productKey.keyGeneration,
     sheetVerifiedAt: productKey.sheetVerifiedAt,
-    ...(previousKey ? { previousKey } : {}),
+    held,
+    ...(options?.previousKey ? { previousKey: options.previousKey } : {}),
+    ...(options?.previousKey && options.previousKeyVouched !== undefined
+      ? { previousKeyVouched: options.previousKeyVouched }
+      : {}),
   };
 }
 
-export function productKeyOf(state: AccountKeyState, key: CryptoKey): ProductKey {
-  return {
-    accountId: state.accountId,
-    product: PRODUCT,
-    key,
-    keyGeneration: state.keyGeneration,
-    root: state.root,
-    rootGeneration: state.rootGeneration,
-    sheetVerifiedAt: state.sheetVerifiedAt,
-  };
+export function productKeyOf(state: AccountKeyState, key: CryptoKey, firstRunAt: number, dueFlag = false): ProductKey {
+  const productKey = productKeyOfState(state, key, firstRunAt);
+  return dueFlag && !productKey.mustReplace ? { ...productKey, mustReplace: true } : productKey;
+}
+
+/** Where this device's product key stands: bound/writable, unconfirmed/read-only, or awaiting replacement. */
+export function keyStandingOf(state: AccountKeyState | undefined, firstRunAt: number, dueFlag = false): KeyStanding {
+  if (!state) return 'bound';
+  if (keyUnconfirmed(state, firstRunAt)) return 'unconfirmed';
+  const held = heldOf(state, firstRunAt);
+  if (held?.mustReplace || dueFlag) return 'replace';
+  return 'bound';
 }
 
 /**
- * Opens this product's key with the password, right after signing in and
- * before the session is kept: a sign-in that cannot reach the key leaves the
- * device as it was.
+ * Opens this product's key with the password or an already-opened root, right
+ * after signing in and before the session is kept.
  *
- * `localKey` is this vault's own key, sealed as the product's first key on an
- * account another product made — but only when the account holds no key of
- * this product's at all. When the login brings one under the password (the
- * key every build before 0.4 uses), that is the one: sealing the vault's own
- * instead would leave every record already synced unreadable.
+ * Older Authenticator builds' wrap under the password (`protectedKey`) is NOT
+ * evidence: older builds wrote it from whatever key the box held. Joining with
+ * that wrap passes `existingKeyVouched: false` so the key stays unbound until
+ * secured or confirmed; this vault's own local key is vouched (`true`).
+ * No unbound key ever writes `keepOlderAuthenticatorWorking`.
  */
 export async function openAccountKey(
   api: HttpSyncAdapter,
-  input: { session: LoginResponse; keys: AccountKeys; localKey: CryptoKey; pinned?: AccountKeyState },
+  input: {
+    session: LoginResponse;
+    keys?: AccountKeys;
+    root?: AccountRoot;
+    localKey: CryptoKey;
+    pinned?: AccountKeyState;
+    recoveryKeyTyped?: boolean;
+    rootConfirmed?: { by: 'recovery-key' | 'code'; root: string };
+  },
 ): Promise<OpenedAccountKey> {
   const { session, keys } = input;
-  const legacy = session.protectedKey ? await unwrapDataKey(keys.stretchedKey, session.protectedKey) : null;
-  const pinned = input.pinned?.accountId === session.account.id ? input.pinned : undefined;
-  const opened = await openProductKey(api, {
+  const firstRun = await bindingFirstRun();
+  const legacy = keys && session.protectedKey ? await unwrapDataKey(keys.stretchedKey, session.protectedKey) : null;
+  const localDigest = await keyDigest(input.localKey);
+  const sameAccount = input.pinned?.accountId === session.account.id ? input.pinned : undefined;
+  const beforeHeld = sameAccount ? heldOf(sameAccount, firstRun) : null;
+  const sameLocalKey = Boolean(beforeHeld && (!beforeHeld.digest || beforeHeld.digest === localDigest));
+  const held = sameAccount ? heldKeyOf(input.localKey, beforeHeld, localDigest) : undefined;
+  const mustReplaceFlag = await replacementDueFlag();
+  const mustReplaceKey =
+    !held && sameLocalKey && (beforeHeld?.mustReplace === true || mustReplaceFlag) ? input.localKey : undefined;
+  const pinned = pinnedOf(sameAccount);
+  const unlockWith = input.root ? { root: input.root } : { keys: keys! };
+  const confirmedRoot = input.rootConfirmed?.root ?? (input.recoveryKeyTyped ? input.root?.publicKey : undefined);
+  // Only a fresh local key (no prior account state) or an already-vouched key for this account may be bound as existingKey.
+  const existingKeyVouched =
+    !legacy &&
+    (!input.pinned || (Boolean(sameAccount) && beforeHeld?.vouched === true && sameLocalKey && !beforeHeld.mustReplace && !mustReplaceFlag));
+  // If this vault already held a rooted key for this account (even unvouched) and is not confirming a new root,
+  // a missing server box is hidden — never create/bind a new box on top of it.
+  const existingOnly = Boolean(sameAccount && !held && (!confirmedRoot || confirmedRoot === sameAccount.root));
+
+  let opened = await openProductKey(api, {
     accountId: session.account.id,
     product: PRODUCT,
-    unlockWith: { keys },
+    unlockWith,
     existingKey: legacy ?? input.localKey,
-    ...(pinned ? { pinned: { root: pinned.root } } : {}),
+    existingKeyVouched,
+    ...(existingOnly ? { existingOnly: true } : {}),
+    ...(held ? { held } : {}),
+    ...(mustReplaceKey ? { mustReplaceKey } : {}),
+    ...(pinned ? { pinned } : {}),
+    ...(input.recoveryKeyTyped ? { recoveryKeyTyped: true } : {}),
+    ...(input.rootConfirmed ? { rootConfirmed: input.rootConfirmed } : {}),
   });
+
+  // Start-over with no bound key under a newly confirmed root: reopen as a
+  // first unlock (read-only, keeping root history and local codes) so the
+  // person can secure the vault here. Never on any other refusal or root.
+  if (
+    opened.status === 'refused' &&
+    opened.reason === 'chain' &&
+    confirmedRoot &&
+    pinned &&
+    rootStanding(pinned.roots, confirmedRoot) === 'new'
+  ) {
+    opened = await openProductKey(api, {
+      accountId: session.account.id,
+      product: PRODUCT,
+      unlockWith,
+      existingKey: legacy ?? input.localKey,
+      existingKeyVouched: false,
+      pinned,
+      ...(input.recoveryKeyTyped ? { recoveryKeyTyped: true } : {}),
+      ...(input.rootConfirmed ? { rootConfirmed: input.rootConfirmed } : {}),
+    });
+  }
 
   switch (opened.status) {
     case 'no-root':
       // As before keys per product. A password account with no root always
       // has its key under the password; one without is not an answer to trust.
       if (!legacy) throw new Error('The server reported an account key other than the one that opened.');
-      return { dataKey: legacy, mustReplace: false };
+      return { kind: 'opened', dataKey: legacy, mustReplace: false };
     case 'awaiting-confirmation':
       // Another product replaced the root. Only a device that already holds
       // this product's key can seal it to the new one, once the person there
       // confirms it.
       fail('error.keys.awaitingConfirmation');
+    case 'confirm-root':
+      return { kind: 'confirmRoot', root: opened.root };
+    case 'refused':
+      fail('error.keys.refused');
     case 'open':
     case 'joined': {
-      // A login without the key under the password is an account whose 0.3
-      // builds lost it: wrapped again, they sign in again. 'retired' means
-      // the account has moved past them for good, which is the server's call.
-      if (!session.protectedKey) await keepOlderAuthenticatorWorking(api, { keys, productKey: opened.productKey });
+      const openedDigest = await keyDigest(opened.productKey.key);
+      const sameOpenedKey = Boolean(sameAccount && (beforeHeld?.digest ? beforeHeld.digest === openedDigest : openedDigest === localDigest));
+      const bound = opened.productKey.vouched === true && opened.outcome !== 'unbound';
+      const mustReplace =
+        (opened.status === 'open' && opened.mustReplace === true) ||
+        (sameOpenedKey && (beforeHeld?.mustReplace === true || mustReplaceFlag));
+      const productKey: ProductKey = mustReplace ? { ...opened.productKey, mustReplace: true } : opened.productKey;
+      // Only a confirmed/vouched key (not awaiting replacement) may wrap itself under the password for older 0.3 builds.
+      if (keys && !session.protectedKey && bound && !mustReplace) {
+        await keepOlderAuthenticatorWorking(api, { keys, productKey });
+      }
+      let previousKey = sameOpenedKey ? sameAccount?.previousKey : undefined;
+      let previousKeyVouched = sameOpenedKey ? sameAccount?.previousKeyVouched : undefined;
+      if (!previousKey && opened.status === 'open' && opened.previousKey) {
+        previousKey = await exportDataKey(opened.previousKey);
+        const prevDigest = await keyDigest(opened.previousKey);
+        previousKeyVouched = (productKey.chain ?? []).some((entry) => entry.value === prevDigest);
+      }
       return {
-        dataKey: opened.productKey.key,
-        keys: keyStateOf(opened.productKey),
-        mustReplace: opened.status === 'open' && opened.mustReplace,
+        kind: 'opened',
+        dataKey: productKey.key,
+        keys: await keyStateOf(productKey, {
+          outcome: opened.outcome,
+          beforeHeld: sameOpenedKey ? beforeHeld : null,
+          ...(previousKey ? { previousKey, previousKeyVouched } : {}),
+        }),
+        mustReplace,
       };
     }
   }
@@ -187,23 +317,14 @@ const isAddress = (email: string) => email.length <= 254 && /^[^\s@\p{C}]+@[^\s@
  * The account's address, when the server says it is no longer the one this
  * vault has: it was moved on the account page (keyrook-account's U2), which
  * keeps every session. Asked at most hourly, unless `fresh`.
- *
- * Not only for showing: the KDF's parameters are asked for by address, and
- * the old one opens nothing once it moved, so a vault keeping it would have
- * the right password refused. Believing the server here gives it nothing it
- * lacks — it answers that prelogin either way — and what is not an address is
- * left alone.
  */
 export async function movedAddress(data: VaultData, fresh = false): Promise<string | null> {
   const current = data.account.email;
   if (!current) return null;
   const known = (await platform().memory.get(ADDRESS)) as Address | undefined;
-  // An answer given while this vault had another address may be another
-  // account's: signed out, then in elsewhere, within the hour.
   const remembered = !fresh && known?.of === current && Date.now() - known.at < CHECK_EVERY_MS;
   const said = remembered ? known.email : ((await askAccount(data)).email ?? null);
   if (typeof said !== 'string' || !isAddress(said)) return null;
-  // As the person typed it at sign-in, it may differ in case alone.
   return said.toLowerCase() === current.trim().toLowerCase() ? null : said;
 }
 
@@ -213,32 +334,71 @@ export async function markReplacementDue(due: boolean): Promise<void> {
   else await platform().memory.remove(DUE);
 }
 
+/** Whether session memory currently notes a pending key replacement. */
+export async function replacementDueFlag(): Promise<boolean> {
+  return (await platform().memory.get(DUE)) === true;
+}
+
 /**
  * Whether the account asks this product for a new key. Asked at most hourly,
- * and remembered once it says yes, until the replacement is done.
+ * and remembered once it says yes, until the replacement is done. Never asks
+ * for a key this device does not vouch for (unconfirmed keys offer "Secure").
  */
-export async function replacementDue(data: VaultData): Promise<boolean> {
+export async function replacementDue(data: VaultData, fresh = false, dataKey?: CryptoKey): Promise<boolean> {
   const state = data.account.keys;
   if (!state) return false;
-  if ((await platform().memory.get(DUE)) === true) return true;
-  const checkedAt = (await platform().memory.get(CHECKED_AT)) as number | undefined;
-  if (checkedAt !== undefined && Date.now() - checkedAt < CHECK_EVERY_MS) return false;
-  const held = await askAccount(data);
+  const firstRun = await bindingFirstRun();
+  const held = heldOf(state, firstRun);
+  if (!held) return false;
+  if (held.mustReplace || (await platform().memory.get(DUE)) === true) return true;
+  if (!fresh) {
+    const checkedAt = (await platform().memory.get(CHECKED_AT)) as number | undefined;
+    if (checkedAt !== undefined && Date.now() - checkedAt < CHECK_EVERY_MS) return false;
+  }
+  const server = await askAccount(data);
   await platform().memory.set(CHECKED_AT, Date.now());
-  // Another account, another root or no key of ours: not one this device
-  // pinned, so not one it acts on here. Signing in again sorts it out.
+  // Another account, another key, or no key of ours: not one this device acts on here.
+  // Do NOT require `server.root?.publicKey === state.root`: when the recovery key leaks,
+  // the account page rotates the root and sets `mustReplace` in the same transaction while
+  // keeping this product's key (same `keyGeneration` and a pin opening under `dataKey`).
+  const pinMatches =
+    server.box?.mustReplace === true &&
+    dataKey !== undefined &&
+    (await openRootPin(dataKey, server.box.pin, state.accountId, PRODUCT).then(
+      () => true,
+      () => false,
+    ));
   const due =
-    held.accountId === state.accountId && held.root?.publicKey === state.root && held.box?.mustReplace === true;
-  await markReplacementDue(due);
+    server.accountId === state.accountId &&
+    server.box?.mustReplace === true &&
+    (server.box.keyGeneration === state.keyGeneration || pinMatches);
+  if (due) await markReplacementDue(true);
   return due;
+}
+
+/** Marks `mustReplace: true` inside the sealed `AccountKeyState` so writes stop across restarts — even for unvouched keys. */
+export function markMustReplaceOnState(data: VaultData, firstRunAt: number, digest?: string): VaultData {
+  const state = data.account.keys;
+  if (!state) return data;
+  const held = heldOf(state, firstRunAt);
+  if (!held || held.mustReplace) return data;
+  return updateAccount(data, {
+    keys: {
+      ...state,
+      held: {
+        ...held,
+        mustReplace: true,
+        ...(digest && !held.digest ? { digest } : {}),
+      },
+    },
+  });
 }
 
 /**
  * A start over asked for with the account's email alone, still waiting its
  * week. Whoever holds the inbox can ask for one; besides the account page, a
  * device still signed in is the only place it can be stopped, so the popup
- * asks too — at most hourly, unless `fresh`. An answer for another address
- * is never shown: the device may have signed in to another account since.
+ * asks too — at most hourly, unless `fresh`.
  */
 export async function startOverWaiting(data: VaultData, fresh: boolean): Promise<PendingStartOver | null> {
   const known = (await platform().memory.get(WAITING)) as Waiting | undefined;
@@ -253,55 +413,128 @@ export async function cancelStartOver(data: VaultData): Promise<void> {
   try {
     await adapter().cancelStartOver();
   } catch (error) {
-    // Nothing waiting: another device cancelled it first, which is what was
-    // asked here too.
     if (!(error instanceof SyncHttpError && error.status === 404)) throw error;
   }
   const waiting: Waiting = { email: data.account.email, at: Date.now(), pending: null };
   await platform().memory.set(WAITING, waiting);
 }
 
+/** Opens the account root from a password or recovery key typed by the user. */
+export async function openTypedRoot(
+  data: VaultData,
+  typed: { password?: string; recoveryKey?: string },
+): Promise<AccountRoot> {
+  const state = data.account.keys;
+  if (!state) fail('error.server.noProductKey');
+  const api = adapter();
+  if (typed.recoveryKey) {
+    if (!isWellFormedRecoveryKey(typed.recoveryKey)) fail('error.recoveryKeyMalformed');
+    const held = await api.accountKeys();
+    if (held.accountId !== state.accountId) throw new Error('The server answered for another account.');
+    if (!held.root?.recoveryWrap) fail('error.noAccountSheet');
+    try {
+      return await openRootWithRecoveryKey(held.root.recoveryWrap, typed.recoveryKey, state.accountId);
+    } catch (error) {
+      if (error instanceof DecryptionError) fail('error.recoveryKeyWrong');
+      throw error;
+    }
+  }
+  if (!typed.password) fail('error.accountPasswordWrong');
+  if (!data.account.email) fail('error.notSignedIn');
+  const { keys } = await accountKeysFor(data.account.email, typed.password);
+  try {
+    return await accountRootFor(api, state.accountId, { keys });
+  } catch (error) {
+    if (error instanceof DecryptionError) fail('error.accountPasswordWrong');
+    throw error;
+  }
+}
+
 /**
- * Replaces this product's key, after the account's recovery key leaked.
- * Everything here was pulled by the cycle that came first, so this device
- * holds every record; what follows keeps the order that loses none:
- *
- * 1. The server takes the new key, and only then is it known.
- * 2. The vault is sealed under it at once, the replaced key kept inside, so a
- *    browser closing now loses neither.
- * 3. Every record is marked to go up again, a revision higher, under the new
- *    key — the next cycle sends them, opening with the old key whatever
- *    arrives sealed under it meanwhile.
- * 4. Only when nothing is left to send is the old key dropped (`settleKeys`).
- *
- * Needs the keyring: the vault is sealed again, so a vault with a master
- * password does this when it is unlocked with it.
+ * Replaces this product's key, with the account root in hand, after the
+ * account asked for a replacement (e.g. a recovery key or contact leaked).
+ * Refuses to replace an unconfirmed key ("Secure" is the path for those).
  */
 export async function replaceAccountKey(
   unlocked: UnlockedVault,
   keyring: Keyring,
+  root: AccountRoot,
 ): Promise<{ file: VaultFile; dataKey: CryptoKey; data: VaultData }> {
   const state = unlocked.data.account.keys;
   if (!state) fail('error.server.noProductKey');
+  const firstRun = await bindingFirstRun();
+  const held = heldOf(state, firstRun);
+  if (!held?.vouched) fail('error.keys.unconfirmed');
+  if (root.publicKey !== state.root) fail('error.server.rootChanged');
+
   const api = adapter();
-  const { productKey, previousKey } = await replaceProductKey(api, productKeyOf(state, unlocked.dataKey));
-  // The link to Passhold, sealed again under the new key now. Not the end of
-  // anything if this fails: each cycle opens the link with the replaced key
-  // too while it is kept, and seals it again then.
+  const currentProductKey = productKeyOf(state, unlocked.dataKey, firstRun);
+  const currentDigest = await keyDigest(unlocked.dataKey);
+  const priorKeys = new Map<string, { key: CryptoKey; vouched: boolean }>();
+  const considerPrior = async (candidate: CryptoKey | null | undefined) => {
+    if (!candidate) return;
+    const digest = await keyDigest(candidate);
+    if (digest === currentDigest) return;
+    const named = (currentProductKey.chain ?? []).some((entry) => entry.value === digest);
+    const existing = priorKeys.get(digest);
+    priorKeys.set(digest, { key: candidate, vouched: Boolean(existing?.vouched || named) });
+  };
+  if (state.previousKey) await considerPrior(await importDataKey(state.previousKey));
+  const serverState = await api.accountKeys();
+  const hadServerPrevious = Boolean(serverState.box?.previous);
+  if (serverState.box?.previous) {
+    // Never overwrite an unopenable server `previous` slot: records sealed under it would be orphaned.
+    let serverPrev: CryptoKey;
+    try {
+      serverPrev = await openPreviousKey(currentProductKey, serverState.box.previous);
+    } catch {
+      fail('error.keys.refused');
+    }
+    await considerPrior(serverPrev);
+  }
+  const drainedRevs = new Map<string, DrainedItemRev>();
+  for (const { key: older } of priorKeys.values()) {
+    const drained = await drainPreviousItems(api, unlocked.dataKey, older, unlocked.data.sync.deviceId);
+    if (!drained.complete) fail('error.keys.refused');
+    for (const [id, entry] of drained.revs) {
+      const prev = drainedRevs.get(id);
+      if (!prev) {
+        drainedRevs.set(id, { ...entry });
+      } else {
+        drainedRevs.set(id, {
+          fromRev: entry.fromRev > prev.toRev ? entry.fromRev : prev.fromRev,
+          toRev: Math.max(prev.toRev, entry.toRev),
+        });
+      }
+    }
+  }
+  // Drop the server's `previous` slot ONLY once every prior key has been fully drained.
+  if (hadServerPrevious || priorKeys.size > 0) {
+    await dropPreviousKey(api, currentProductKey).catch(() => undefined);
+  }
+
+  const { productKey, previousKey } = await replaceProductKey(api, currentProductKey, root);
+  // The link to Passhold and families move directly onto the new unflagged key (never onto the flagged key).
   await openLink(api, productKey, LINKED_APP, previousKey).catch(() => undefined);
+  for (const { key: older, vouched } of priorKeys.values()) {
+    if (vouched) await openLink(api, productKey, LINKED_APP, older).catch(() => undefined);
+  }
   for (const family of unlocked.data.families ?? []) {
-    await openFamily(api, { productKey, orgId: family.orgId, pinned: family.pinned, previousKey }).catch(() => undefined);
+    await openFamily(api, { productKey, orgId: family.orgId, pinned: family.pinned, previousKey, unlockWith: { root } }).catch(() => undefined);
   }
   const data = updateAccount(
     {
       ...unlocked.data,
-      // A revision above anything the server holds, so each replaces the box
-      // sealed under the old key. Never sent tombstones stay unsent.
-      items: unlocked.data.items.map((item) =>
-        item.rev === 0 ? item : { ...item, rev: Math.max(item.rev, item.syncedRev) + 1 },
-      ),
+      items: unlocked.data.items.map((item) => {
+        const drained = drainedRevs.get(item.id);
+        const floor = Math.max(item.rev, item.syncedRev, drained?.toRev ?? 0);
+        if (item.rev === 0 && !drained) return item;
+        const syncedRev =
+          drained && item.syncedRev >= drained.fromRev ? Math.max(item.syncedRev, drained.toRev) : item.syncedRev;
+        return { ...item, rev: floor + 1, syncedRev };
+      }),
     },
-    { keys: keyStateOf(productKey, await exportDataKey(previousKey)) },
+    { keys: await keyStateOf(productKey, { outcome: 'made', previousKey: await exportDataKey(previousKey), previousKeyVouched: true }) },
   );
   await markReplacementDue(false);
   return {
@@ -309,6 +542,121 @@ export async function replaceAccountKey(
     dataKey: productKey.key,
     data,
   };
+}
+
+/** Checks what "Secure this vault" would skip or end, before the person chooses. */
+export async function secureAccountKeyView(unlocked: UnlockedVault): Promise<KeySecureView> {
+  const api = adapter();
+  const checked = await syncOnce(unlocked.data, { adapter: api, dataKey: unlocked.dataKey, readOnly: true, fromStart: true });
+  if (checked.incomplete) fail('error.keys.refused');
+  const uses = await authenticatorKeyUses(api);
+  return { skipped: checked.rejectedRecords, link: uses.links.length > 0, linkUnread: uses.linkUnread };
+}
+
+/**
+ * "Secure this vault": replaces an unconfirmed key with a fresh key made and
+ * bound here under the account's root, and moves every opened item under it.
+ * Never runs if any record on the server failed to open under the unconfirmed
+ * key, and never carries the Passhold link or family pins from an unvouched key.
+ */
+export async function secureAccountKey(
+  unlocked: UnlockedVault,
+  keyring: Keyring,
+  root: AccountRoot,
+  options: { andEnd: boolean },
+): Promise<{ file: VaultFile; dataKey: CryptoKey; data: VaultData }> {
+  const state = unlocked.data.account.keys;
+  if (!state) fail('error.server.noProductKey');
+  const firstRun = await bindingFirstRun();
+  if (!keyUnconfirmed(state, firstRun)) {
+    return { file: unlocked.file, dataKey: unlocked.dataKey, data: unlocked.data };
+  }
+  if (root.publicKey !== state.root) fail('error.server.rootChanged');
+
+  const api = adapter();
+  const checked = await syncOnce(unlocked.data, { adapter: api, dataKey: unlocked.dataKey, readOnly: true, fromStart: true });
+  if (checked.incomplete) fail('error.keys.refused');
+  if (checked.rejectedRecords > 0) fail('error.keys.secureSkipped', { count: checked.rejectedRecords });
+
+  const uses = await authenticatorKeyUses(api);
+  if (uses.links.length > 0 && !options.andEnd) fail('error.keys.secureEnds');
+
+  const secured = await secureProductKey(api, productKeyOf(state, unlocked.dataKey, firstRun), root, {
+    agents: false,
+    links: uses.links,
+    andEnd: options.andEnd,
+  });
+
+  // Nothing of an unconfirmed key comes across except the items it opened: drop Passhold link and family pins.
+  const { link: _dropLink, ...cleanSync } = checked.data.sync;
+  void _dropLink;
+  const { families: _dropFamilies, ...withoutFamilies } = checked.data;
+  void _dropFamilies;
+
+  const data = updateAccount(
+    {
+      ...withoutFamilies,
+      sync: cleanSync,
+      items: checked.data.items.map((item) =>
+        item.rev === 0 ? item : { ...item, rev: Math.max(item.rev, item.syncedRev) + 1 },
+      ),
+    },
+    {
+      keys: await keyStateOf(secured.productKey, {
+        outcome: 'made',
+        previousKey: await exportDataKey(secured.previousKey),
+        previousKeyVouched: false,
+      }),
+    },
+  );
+  await markReplacementDue(false);
+  return {
+    file: await adoptDataKey(unlocked.file, keyring, secured.productKey.key, data),
+    dataKey: secured.productKey.key,
+    data,
+  };
+}
+
+/**
+ * Binds a key this device vouches for (e.g. held from before this build or
+ * received over pairing) on its first unlock with the account password.
+ */
+export async function bindAfterUnlock(unlocked: UnlockedVault, password: string): Promise<AccountKeyState | null> {
+  const state = unlocked.data.account.keys;
+  const email = unlocked.data.account.email;
+  if (!state || !email || unlocked.data.account.method === 'provider') return null;
+  const firstRun = await bindingFirstRun();
+  const before = heldOf(state, firstRun);
+  if (!before?.vouched || before.bound || before.mustReplace || (await replacementDueFlag())) return null;
+  const localDigest = await keyDigest(unlocked.dataKey);
+  const heldKey = heldKeyOf(unlocked.dataKey, before, localDigest);
+  if (!heldKey) return null;
+
+  const api = adapter();
+  try {
+    const { keys } = await accountKeysFor(email, password);
+    const root = await accountRootFor(api, state.accountId, { keys });
+    const opened = await openProductKey(api, {
+      accountId: state.accountId,
+      product: PRODUCT,
+      unlockWith: { root },
+      held: heldKey,
+      pinned: pinnedOf(state),
+      existingOnly: true,
+    });
+    if (opened.status !== 'open') return null;
+    if ((await deriveKeyCheck(opened.productKey.key)) !== (await deriveKeyCheck(unlocked.dataKey))) return null;
+    if (opened.mustReplace) await markReplacementDue(true);
+    const productKey: ProductKey = opened.mustReplace ? { ...opened.productKey, mustReplace: true } : opened.productKey;
+    return await keyStateOf(productKey, {
+      outcome: opened.outcome,
+      beforeHeld: before,
+      previousKey: state.previousKey,
+      previousKeyVouched: state.previousKeyVouched,
+    });
+  } catch {
+    return null;
+  }
 }
 
 /** The keys a cycle may still meet records sealed under. */
@@ -321,60 +669,80 @@ export async function previousKeys(data: VaultData): Promise<CryptoKey[]> {
  * After a cycle: once nothing is waiting to go up, every record on the server
  * is under the current key, and the replaced one is dropped for good.
  */
-export function settleKeys(data: VaultData): VaultData {
+export function settleKeys(data: VaultData): { data: VaultData; dropped: boolean } {
   const state = data.account.keys;
-  if (!state?.previousKey || data.items.some((item) => item.rev > item.syncedRev)) return data;
-  const { previousKey: _dropped, ...kept } = state;
+  if (!state?.previousKey || data.items.some((item) => item.rev > item.syncedRev)) {
+    return { data, dropped: false };
+  }
+  const { previousKey: _dropped, previousKeyVouched: _vouched, ...kept } = state;
   void _dropped;
-  return updateAccount(data, { keys: kept });
+  void _vouched;
+  return { data: updateAccount(data, { keys: kept }), dropped: true };
+}
+
+/** Tells the server to drop the sealed previous key copy once every record is under the current key. */
+export async function dropServerPreviousKey(data: VaultData, dataKey: CryptoKey): Promise<void> {
+  const state = data.account.keys;
+  if (!state) return;
+  const firstRun = await bindingFirstRun();
+  await dropPreviousKey(adapter(), productKeyOf(state, dataKey, firstRun)).catch(() => undefined);
 }
 
 /**
  * The account's recovery key, typed here once, recorded as protecting this
- * app. Only this app can record it: the mark is in its pin, sealed under its
- * own key, which neither the server nor the account page holds. So an account
- * made on account.keyrook.com or by another app reads "not known" here until
- * the sheet is typed in this app, whatever the page shows.
- *
- * The key opens the root on this device, from the wrap the server keeps; it
- * is never sent, only the proof of it the server has held since it was made. The root must open this app's box to a key that is this
- * vault's own — a server handing over another account's wrap, or another
- * root, gets nothing recorded.
+ * app. Also checks or creates the product key binding if this device vouches
+ * for the key and none existed yet.
  */
 export async function confirmRecoveryKey(data: VaultData, dataKey: CryptoKey, recoveryKey: string): Promise<VaultData> {
   const state = data.account.keys;
-  // Without a root the recovery key is this app's own kit, made under Security.
   if (!state) fail('error.kitOnAccountPage');
   if (!isWellFormedRecoveryKey(recoveryKey)) fail('error.recoveryKeyMalformed');
+  const firstRun = await bindingFirstRun();
+  const beforeHeld = heldOf(state, firstRun);
   const api = adapter();
   const held = await api.accountKeys();
   if (held.accountId !== state.accountId) throw new Error('The server answered for another account.');
   if (!held.root?.recoveryWrap) fail('error.noAccountSheet');
 
-  let root;
+  let root: AccountRoot;
   try {
     root = await openRootWithRecoveryKey(held.root.recoveryWrap, recoveryKey, state.accountId);
   } catch (error) {
     if (error instanceof DecryptionError) fail('error.recoveryKeyWrong');
     throw error;
   }
+  const localDigest = await keyDigest(dataKey);
+  const heldKey = heldKeyOf(dataKey, beforeHeld, localDigest);
+  const sameLocalKey = Boolean(beforeHeld && (!beforeHeld.digest || beforeHeld.digest === localDigest));
+  const mustReplaceFlag = await replacementDueFlag();
+  const mustReplaceKey =
+    !heldKey && sameLocalKey && (beforeHeld?.mustReplace === true || mustReplaceFlag) ? dataKey : undefined;
   const opened = await openProductKey(api, {
     accountId: state.accountId,
     product: PRODUCT,
     unlockWith: { root },
-    pinned: { root: state.root },
+    ...(heldKey ? { held: heldKey } : {}),
+    ...(mustReplaceKey ? { mustReplaceKey } : {}),
+    pinned: pinnedOf(state),
     recoveryKeyTyped: true,
+    existingOnly: true,
   });
   if (opened.status !== 'open') throw new Error('The server reported an account key other than the one that opened.');
   if ((await deriveKeyCheck(opened.productKey.key)) !== (await deriveKeyCheck(dataKey))) {
     throw new Error('The server reported an account key other than the one that opened.');
   }
-  // The server notes the day, only to remind people to look for the key
-  // again; what counts here is the pin just written. So a failure costs a
-  // reminder and nothing more — and a server from before 27 October 2026
-  // has no such route at all.
+  const mustReplace = opened.mustReplace === true || beforeHeld?.mustReplace === true || mustReplaceFlag;
+  if (mustReplace) await markReplacementDue(true);
+  const productKey: ProductKey = mustReplace ? { ...opened.productKey, mustReplace: true } : opened.productKey;
   await api.recoveryChecked({ rootRecoveryAuthHash: await deriveRecoveryAuthHash(recoveryKey) }).catch(() => undefined);
-  return updateAccount(data, { keys: keyStateOf(opened.productKey, state.previousKey) });
+  return updateAccount(data, {
+    keys: await keyStateOf(productKey, {
+      outcome: opened.outcome,
+      beforeHeld,
+      previousKey: state.previousKey,
+      previousKeyVouched: state.previousKeyVouched,
+    }),
+  });
 }
 
 /** What the account kept of this app's from before it started over, if anything. */
@@ -394,9 +762,7 @@ export async function keptArchives(): Promise<KeptArchive[]> {
 /**
  * Brings back what the account kept when it started over: the records,
  * opened with this app's key of then, which only the old password or the old
- * recovery key opens. Each comes back as a change to send, since the account
- * holds none of them now; one this vault already has stays as it is here.
- * The archive itself is left to expire, or to the account page.
+ * recovery key opens.
  */
 export async function bringBack(
   data: VaultData,
@@ -405,6 +771,10 @@ export async function bringBack(
 ): Promise<{ data: VaultData; brought: number }> {
   const accountId = data.account.keys?.accountId;
   if (!accountId) fail('error.server.noProductKey');
+  const firstRun = await bindingFirstRun();
+  if (!keyWritable(data.account.keys, firstRun)) {
+    fail(keyUnconfirmed(data.account.keys, firstRun) ? 'error.keys.unconfirmed' : 'error.keys.replaceDue');
+  }
   const api = adapter();
   const archive = (await api.archives()).find((candidate) => candidate.id === archiveId);
   if (!archive) fail('error.server.archiveGone');
@@ -413,7 +783,6 @@ export async function bringBack(
   try {
     key = await openArchivedKey(api, { archive, accountId, product: PRODUCT, with: proof });
   } catch (error) {
-    // A password of then that is not the one says so the way the server does.
     if (error instanceof DecryptionError) fail('error.server.archiveWrongKey');
     throw error;
   }
@@ -425,15 +794,14 @@ export async function bringBack(
       if (record.kind !== 'item' || record.deleted || held.has(record.id)) continue;
       try {
         const item = await recordToItem(record, key);
-        // Not on the server any more: a change to send, like one made here.
         back.push({ ...item, rev: Math.max(item.rev, 1), syncedRev: 0 });
         held.add(record.id);
       } catch (error) {
-        // Kept by the same server that keeps everything else: one that will
-        // not open is skipped, as in a sync.
         if (!(error instanceof DecryptionError)) throw error;
       }
     }
   }
   return { data: { ...data, items: [...data.items, ...back] }, brought: back.length };
 }
+
+export { keyUnconfirmed, keyWritable, rootsOf };
