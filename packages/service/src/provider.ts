@@ -24,6 +24,7 @@
  * signs in with the password — never asked to wait for another browser.
  */
 import {
+  accountRootFromPasskey,
   adoptDataKey,
   createProviderAccount as createKeyrookProviderAccount,
   deriveRecoveryAuthHash,
@@ -58,10 +59,12 @@ import {
   verifyPassword,
   wrapDataKeyForPairing,
   DecryptionError,
+  fromBase64,
   isWellFormedRecoveryKey,
   openProductKey,
   openRootWithRecoveryKey,
   type AccountKeyState,
+  type AccountRoot,
   type HeldBinding,
   type LoginResponse,
   type OwnerProof,
@@ -79,6 +82,7 @@ import { bindingFirstRun } from './storage.js';
 import { AppError, fail, knownMessage } from '@authx/ui/i18n/errors.js';
 import type { MessageKey } from '@authx/ui/i18n/locales/en.js';
 import type {
+  PasskeyPrfSent,
   ProviderOffer,
   ProviderOutcome,
   ProviderPending as ProviderPendingView,
@@ -948,6 +952,130 @@ export async function joinWithRecoveryKey(unlocked: UnlockedVault, recoveryKey: 
   }
   if (pending.pairing) await adapter().denyPairing(pending.pairing.id).catch(() => {});
   return adopt(unlocked, pending, dataKey, password);
+}
+
+/** Credential ids of unlocking passkeys on the account being joined, if any. */
+export async function pairingPasskeyIds(): Promise<string[]> {
+  const pending = await pendingProvider();
+  if (pending?.kind !== 'join') return [];
+  try {
+    const api = new HttpSyncAdapter({ baseUrl: platform().syncApiUrl, tokens: tokenStore, fetcher: serverFetch() });
+    const held = await api.accountKeys();
+    const signedInAs = (await sessionStart.get())?.accountId;
+    if (signedInAs !== undefined && held.accountId !== signedInAs) return [];
+    return (held.passkeyWraps ?? []).map((entry) => entry.id);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Joining a provider account by opening its root locally with an unlocking
+ * account passkey's PRF answer. Unlike a recovery key, a passkey's PRF does
+ * not change across root rotations, so a new unpinned root is refused with
+ * `error.keys.confirmRoot` rather than accepted silently.
+ */
+export async function joinWithAccountPasskey(
+  unlocked: UnlockedVault,
+  passkey: PasskeyPrfSent,
+  password?: string,
+) {
+  const pending = await pendingProvider();
+  if (pending?.kind !== 'join') fail('error.signInFirst');
+  if (unlocked.file.protection.mode === 'passphrase') {
+    if (!password) fail('error.joinNeedsMasterPassword');
+    if (!(await verifyPassword(unlocked.file, password))) fail('error.notThisVaultsPassword');
+  }
+  let prf: Uint8Array | null = null;
+  if (typeof passkey?.prf === 'string') {
+    try {
+      const bytes = fromBase64(passkey.prf);
+      prf = bytes.length === 32 ? bytes : null;
+    } catch {
+      prf = null;
+    }
+  }
+  if (!prf || typeof passkey?.credentialId !== 'string') fail('error.passkey.noUnlockProvider');
+
+  const normalApi = new HttpSyncAdapter({ baseUrl: platform().syncApiUrl, tokens: tokenStore, fetcher: serverFetch() });
+  const held = await normalApi.accountKeys();
+  const signedInAs = (await sessionStart.get())?.accountId;
+  if (!held.root || (signedInAs !== undefined && held.accountId !== signedInAs)) {
+    fail('error.passkey.noUnlockProvider');
+  }
+  const unwrapped = await accountRootFromPasskey(normalApi, held.accountId, { credentialId: passkey.credentialId, prf });
+  if (!unwrapped) fail('error.passkey.noUnlockProvider');
+  if (unwrapped.root.publicKey !== unwrapped.reportedRoot) {
+    throw new Error('The server reported an account key other than the one that opened.');
+  }
+  const root: AccountRoot = unwrapped.root;
+
+  const api =
+    !held.box && held.hasLegacyKey === true
+      ? new OpeningOnly({ baseUrl: platform().syncApiUrl, tokens: tokenStore, fetcher: serverFetch() })
+      : normalApi;
+  const firstRun = await bindingFirstRun();
+  const heldState = unlocked.data.account.keys;
+  const localDigest = await keyDigest(unlocked.dataKey);
+  const sameAccount = heldState?.accountId === held.accountId ? heldState : undefined;
+  if (sameAccount?.rootsLeft?.includes(root.publicKey)) fail('error.keys.refused');
+  const beforeHeld = sameAccount ? heldOf(sameAccount, firstRun) : null;
+  const sameLocalKey = Boolean(beforeHeld && (!beforeHeld.digest || beforeHeld.digest === localDigest));
+  const heldKey = sameAccount ? heldKeyOf(unlocked.dataKey, beforeHeld, localDigest) : undefined;
+  const mustReplaceFlag = await replacementDueFlag();
+  const mustReplaceKey =
+    !heldKey && sameLocalKey && (beforeHeld?.mustReplace === true || mustReplaceFlag) ? unlocked.dataKey : undefined;
+  const pinned = pinnedOf(sameAccount);
+  const existingKeyVouched =
+    !heldState ||
+    (Boolean(sameAccount) && beforeHeld?.vouched === true && sameLocalKey && !beforeHeld.mustReplace && !mustReplaceFlag);
+  const existingOnly = Boolean(sameAccount && !heldKey && held.root.publicKey === sameAccount.root);
+  let opened;
+  try {
+    opened = await openProductKey(api, {
+      accountId: held.accountId,
+      product: PRODUCT,
+      unlockWith: { root },
+      existingKey: unlocked.dataKey,
+      existingKeyVouched,
+      ...(existingOnly ? { existingOnly: true } : {}),
+      ...(heldKey ? { held: heldKey } : {}),
+      ...(mustReplaceKey ? { mustReplaceKey } : {}),
+      ...(pinned ? { pinned } : {}),
+    });
+  } catch (error) {
+    if (error instanceof NoKeyToOpen) fail('error.passkey.noUnlockProvider');
+    throw error;
+  }
+  if (opened.status === 'awaiting-confirmation') fail('error.keys.awaitingConfirmation');
+  if (opened.status === 'confirm-root') fail('error.keys.confirmRoot');
+  if (opened.status === 'refused') fail('error.keys.refused');
+  if (opened.status !== 'open' && opened.status !== 'joined') fail('error.passkey.noUnlockProvider');
+
+  const openedDigest = await keyDigest(opened.productKey.key);
+  const sameOpenedKey = Boolean(sameAccount && (beforeHeld?.digest ? beforeHeld.digest === openedDigest : openedDigest === localDigest));
+  const mustReplace =
+    (opened.status === 'open' && opened.mustReplace === true) ||
+    (sameOpenedKey && (beforeHeld?.mustReplace === true || mustReplaceFlag));
+  const productKey: ProductKey = mustReplace ? { ...opened.productKey, mustReplace: true } : opened.productKey;
+  let previousKey = sameOpenedKey ? sameAccount?.previousKey : undefined;
+  let previousKeyVouched = sameOpenedKey ? sameAccount?.previousKeyVouched : undefined;
+  if (!previousKey && opened.status === 'open' && opened.previousKey) {
+    previousKey = await exportDataKey(opened.previousKey);
+    const prevDigest = await keyDigest(opened.previousKey);
+    previousKeyVouched = (productKey.chain ?? []).some((entry) => entry.value === prevDigest);
+  }
+  const byRoot = {
+    dataKey: productKey.key,
+    keys: await keyStateOf(productKey, {
+      outcome: opened.outcome,
+      beforeHeld: sameOpenedKey ? beforeHeld : null,
+      ...(previousKey ? { previousKey, previousKeyVouched } : {}),
+    }),
+    mustReplace,
+  };
+  if (pending.pairing) await adapter().denyPairing(pending.pairing.id).catch(() => {});
+  return adopt(unlocked, pending, byRoot.dataKey, password, byRoot);
 }
 
 // --- The browser that approves ----------------------------------------------

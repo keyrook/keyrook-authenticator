@@ -1326,6 +1326,8 @@ export interface AccountKeysResponse {
    * so Authenticator may safely seal its first box under the account root. An older server says nothing.
    */
   hasLegacyKey?: boolean;
+  /** The root wrapped under each passkey that unlocks it now; absent from a server without passkeys. */
+  passkeyWraps?: { id: string; rootWrap: SealedBox }[];
 }
 
 /**

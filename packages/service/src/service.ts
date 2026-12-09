@@ -93,6 +93,7 @@ import {
   replaceAccountKey,
   replacementDue,
   replacementDueFlag,
+  rootPasskeyIds,
   secureAccountKey,
   secureAccountKeyView,
   startOverWaiting,
@@ -133,9 +134,11 @@ import {
   confirmPairing,
   createProviderAccount,
   denyPairing,
+  joinWithAccountPasskey,
   joinWithRecoveryKey,
   openPairings,
   ownerProof,
+  pairingPasskeyIds,
   pendingView,
   settleOwnerProof,
   pollPairing,
@@ -1499,6 +1502,19 @@ async function answer(request: VaultRequest): Promise<unknown> {
       });
       return joinedResult();
 
+    case 'pairing/passkeys': {
+      const unlocked = await requireUnlocked();
+      if (unlocked.file.protection.mode !== 'device') return [];
+      return pairingPasskeyIds();
+    }
+
+    case 'pairing/passkey':
+      await serial(async () => {
+        const unlocked = await requireUnlocked();
+        await adoptInTurn(await joinWithAccountPasskey(unlocked, request.passkey, request.password));
+      });
+      return joinedResult();
+
     case 'pairing/list': {
       const unlocked = await requireUnlocked();
       // Only a provider account's browsers join by approval; a password
@@ -1635,6 +1651,13 @@ async function answer(request: VaultRequest): Promise<unknown> {
       return summary;
     }
 
+    case 'key/rootPasskeys':
+      return withSession(async () => {
+        const unlocked = await requireUnlocked();
+        if (!isSignedIn(unlocked.data) || unlocked.file.protection.mode !== 'device') return [];
+        return rootPasskeyIds(unlocked.data);
+      });
+
     case 'key/secureView':
       return withSession(async () => {
         const unlocked = await requireUnlocked();
@@ -1652,6 +1675,7 @@ async function answer(request: VaultRequest): Promise<unknown> {
           root = await openTypedRoot(unlocked.data, {
             ...(request.password ? { password: request.password } : {}),
             ...(request.recoveryKey ? { recoveryKey: request.recoveryKey } : {}),
+            ...(request.passkey ? { passkey: request.passkey } : {}),
           });
           const secured = await secureAccountKey(unlocked, keyring, root, { andEnd: request.andEnd === true });
           await adoptInTurn(secured);
@@ -1673,6 +1697,7 @@ async function answer(request: VaultRequest): Promise<unknown> {
           const root = await openTypedRoot(unlocked.data, {
             ...(request.password ? { password: request.password } : {}),
             ...(request.recoveryKey ? { recoveryKey: request.recoveryKey } : {}),
+            ...(request.passkey ? { passkey: request.passkey } : {}),
           });
           await replaceKeyInTurn(unlocked, keyring, root);
         });

@@ -11,6 +11,7 @@ import { PRIVACY_URL, accountPageUrl } from '../lib/links.js';
 import { ACCOUNT_FRAGMENT } from '../lib/deep-link.js';
 import { host } from '../host.js';
 import { BRAND_ICONS } from '../components/brand-icons.js';
+import { KeyIcon } from '../components/icons.js';
 import { PasswordField } from '../components/password.js';
 import { Button, Callout, Field, Spinner, cx } from '../components/primitives.js';
 import { Section } from './Section.js';
@@ -352,12 +353,41 @@ export function JoinAccount({
   const [useKey, setUseKey] = useState(!canPair);
   const asking = useSubmit();
   const [answering, setAnswering] = useState(false);
+  const [passkeyIds, setPasskeyIds] = useState<string[]>([]);
+  const passkeySubmit = useSubmit();
   // Held in a ref so a parent re-rendering does not restart the polling.
   const joined = useRef(onJoined);
   joined.current = onJoined;
   // Bumped by each answer: a poll that left before it reports the state from
   // before, and would put the question back for a moment.
   const answered = useRef(0);
+
+  useEffect(() => {
+    if (byPasskey || locks || !host().accountPasskeys?.touchPrf) {
+      setPasskeyIds([]);
+      return;
+    }
+    let alive = true;
+    void send({ type: 'pairing/passkeys' }).then(
+      (ids) => {
+        if (alive) setPasskeyIds(ids);
+      },
+      () => {
+        if (alive) setPasskeyIds([]);
+      },
+    );
+    return () => {
+      alive = false;
+    };
+  }, [byPasskey, locks]);
+
+  const joinWithPasskey = () =>
+    void passkeySubmit.run(async () => {
+      const passkeys = host().accountPasskeys;
+      if (!passkeys?.touchPrf || passkeyIds.length === 0) return;
+      const passkey = await passkeys.touchPrf(passkeyIds);
+      joined.current(await send({ type: 'pairing/passkey', passkey }));
+    });
 
   const ask = () =>
     asking.run(async () => {
@@ -440,6 +470,11 @@ export function JoinAccount({
       <JoinWithRecoveryKey
         locks={locks}
         knownPassword={asked ? password : ''}
+        passkeyAction={
+          passkeyIds.length > 0
+            ? { busy: passkeySubmit.busy, error: passkeySubmit.error, onUse: joinWithPasskey }
+            : undefined
+        }
         onBack={canPair ? () => setUseKey(false) : () => void cancel()}
         onJoined={onJoined}
       />
@@ -460,6 +495,20 @@ export function JoinAccount({
       }}
     >
       {byPasskey && <Callout tone="info">{t('passkey.joinWhy')}</Callout>}
+      {passkeyIds.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <Button
+            variant="primary"
+            className="w-full"
+            data-testid="join-account-passkey"
+            disabled={passkeySubmit.busy}
+            onClick={joinWithPasskey}
+          >
+            {passkeySubmit.busy ? <Spinner /> : <KeyIcon className="h-[18px] w-[18px]" />} {t('key.usePasskey')}
+          </Button>
+          {passkeySubmit.error && <Callout tone="danger">{passkeySubmit.error}</Callout>}
+        </div>
+      )}
       {!asked && locks ? (
         <>
           <PasswordField
@@ -548,11 +597,13 @@ function Step({ n }: { n: number }) {
 function JoinWithRecoveryKey({
   locks,
   knownPassword,
+  passkeyAction,
   onBack,
   onJoined,
 }: {
   locks: boolean;
   knownPassword: string;
+  passkeyAction?: { busy: boolean; error: string | null; onUse: () => void } | undefined;
   onBack: () => void;
   onJoined: (result: SignInResult) => void;
 }) {
@@ -574,6 +625,20 @@ function JoinWithRecoveryKey({
         })
       }
     >
+      {passkeyAction && (
+        <div className="flex flex-col gap-2">
+          <Button
+            variant="primary"
+            className="w-full"
+            data-testid="join-account-passkey"
+            disabled={passkeyAction.busy || busy}
+            onClick={passkeyAction.onUse}
+          >
+            {passkeyAction.busy ? <Spinner /> : <KeyIcon className="h-[18px] w-[18px]" />} {t('key.usePasskey')}
+          </Button>
+          {passkeyAction.error && <Callout tone="danger">{passkeyAction.error}</Callout>}
+        </div>
+      )}
       <div className="flex flex-col gap-4">
         <Field
           label={t('recover.keyLabel')}

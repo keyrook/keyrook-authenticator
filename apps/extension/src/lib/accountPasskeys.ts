@@ -1,4 +1,4 @@
-import { fromBase64, PASSKEY_PRF_INPUT, toBase64, toBase64Url } from '@authx/core';
+import { fromBase64, PASSKEY_PRF_INPUT, randomBytes, toBase64, toBase64Url } from '@authx/core';
 import type { AccountPasskeys } from '@authx/ui/host.js';
 import { fail } from '@authx/ui/i18n/errors.js';
 import { ACCOUNT_RP } from './config.js';
@@ -106,6 +106,41 @@ const chromeAccountPasskeys: AccountPasskeys = {
       },
       prf: prf ? toBase64(prf) : null,
     };
+  },
+
+  async touchPrf(credentialIds) {
+    let allowed: boolean;
+    try {
+      allowed = await chrome.permissions.request({ origins: ORIGINS });
+    } catch {
+      allowed = await granted();
+    }
+    if (!allowed) fail('error.passkey.permission');
+
+    let credential: PublicKeyCredential | null;
+    try {
+      credential = (await navigator.credentials.get({
+        publicKey: {
+          challenge: randomBytes(32) as BufferSource,
+          rpId: ACCOUNT_RP,
+          timeout: 60_000,
+          userVerification: 'required',
+          allowCredentials: credentialIds.map((id) => ({
+            type: 'public-key' as const,
+            id: fromBase64(id) as BufferSource,
+          })),
+          extensions: { prf: { eval: { first: PASSKEY_PRF_INPUT as BufferSource } } } as AuthenticationExtensionsClientInputs,
+        },
+      })) as PublicKeyCredential | null;
+    } catch (error) {
+      if (error instanceof DOMException && (error.name === 'NotAllowedError' || error.name === 'AbortError')) {
+        fail('error.passkey.cancelled');
+      }
+      fail('error.passkey.failed');
+    }
+    if (!credential) fail('error.passkey.cancelled');
+    const prf = firstOf(credential);
+    return { credentialId: credential.id, prf: prf ? toBase64(prf) : null };
   },
 };
 

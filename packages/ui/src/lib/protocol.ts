@@ -275,6 +275,10 @@ export type Request =
   | { type: 'pairing/confirm'; matches: boolean; password?: string }
   /** Joining with the recovery key, when no other browser is left. */
   | { type: 'pairing/recover'; recoveryKey: string; password?: string }
+  /** Credential ids of unlocking passkeys on the account being joined, if any. */
+  | { type: 'pairing/passkeys' }
+  /** Joining by opening the account root locally with an account passkey's PRF answer. */
+  | { type: 'pairing/passkey'; passkey: PasskeyPrfSent; password?: string }
   /** Approving: the browsers asking to join this account. */
   | { type: 'pairing/list' }
   /** Shows a code; nothing is sent until `pairing/approve`. */
@@ -282,9 +286,10 @@ export type Request =
   | { type: 'pairing/approve'; id: string }
   | { type: 'pairing/deny'; id: string }
   /** Product key binding actions: inspect/secure an unconfirmed key, or replace a key the account asked to replace. */
+  | { type: 'key/rootPasskeys' }
   | { type: 'key/secureView' }
-  | { type: 'key/secure'; password?: string; recoveryKey?: string; andEnd?: boolean }
-  | { type: 'key/replace'; password?: string; recoveryKey?: string }
+  | { type: 'key/secure'; password?: string; recoveryKey?: string; passkey?: PasskeyPrfSent; andEnd?: boolean }
+  | { type: 'key/replace'; password?: string; recoveryKey?: string; passkey?: PasskeyPrfSent }
   /** Family shared vaults: trust a compared member key, or unlock the family key once with the account password. */
   | { type: 'family/trustMember'; orgId: string; accountId: string; memberKey: string }
   | { type: 'family/unlock'; orgId: string; password: string }
@@ -384,6 +389,13 @@ export interface ProviderOffer {
  * passkey that gave none. The service sends the server what it checks of the
  * answer and nothing else, and keeps the PRF answer to open the root with.
  */
+/** An account passkey's PRF answer sent by a page to open the account root locally, without signing in again. */
+export interface PasskeyPrfSent {
+  credentialId: string;
+  /** The 32-byte PRF answer (base64), or null when the authenticator returned none. */
+  prf: string | null;
+}
+
 export interface PasskeyTouchSent {
   challengeId: string;
   answer: PasskeyAnswer;
@@ -461,13 +473,15 @@ type PairingResponseFor<R extends Request> = R extends { type: 'provider/offered
             ? PairingPoll
             : R extends { type: 'pairing/confirm' }
               ? PairingPoll | undefined
-            : R extends { type: 'pairing/recover' }
+            : R extends { type: 'pairing/recover' } | { type: 'pairing/passkey' }
               ? SignInResult
-              : R extends { type: 'pairing/list' }
-                ? PairingSummary[]
-                : R extends { type: 'pairing/accept' }
-                  ? { code: string }
-                  : void;
+              : R extends { type: 'pairing/passkeys' }
+                ? string[]
+                : R extends { type: 'pairing/list' }
+                  ? PairingSummary[]
+                  : R extends { type: 'pairing/accept' }
+                    ? { code: string }
+                    : void;
 
 export type ResponseFor<R extends Request> = R extends { type: `provider/${string}` | `pairing/${string}` }
   ? PairingResponseFor<R>
@@ -481,6 +495,8 @@ export type ResponseFor<R extends Request> = R extends { type: `provider/${strin
         ? SignUpResult
       : R extends { type: 'account/signIn' }
         ? SignInResult | SecondStepAsked | ConfirmRootAsked
+      : R extends { type: 'key/rootPasskeys' }
+        ? string[]
       : R extends { type: 'key/secureView' }
         ? KeySecureView
       : R extends { type: 'account/passkeySignIn' }

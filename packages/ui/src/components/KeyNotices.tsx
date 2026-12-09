@@ -1,14 +1,40 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { host } from '../host.js';
 import { errorText } from '../i18n/error-text.js';
 import { useT } from '../i18n/react.js';
 import { send, type KeySecureView, type KeyStanding } from '../lib/protocol.js';
+import { KeyIcon } from './icons.js';
 import { PasswordField } from './password.js';
-import { Button, Callout, Field, cx } from './primitives.js';
+import { Button, Callout, Field, Spinner, cx } from './primitives.js';
+
+/** Reads the account's unlocking passkey ids when this platform can ask them for PRF. */
+function useRootPasskeys(enabled: boolean): string[] {
+  const [ids, setIds] = useState<string[]>([]);
+  useEffect(() => {
+    if (!enabled) {
+      setIds([]);
+      return;
+    }
+    let alive = true;
+    void send({ type: 'key/rootPasskeys' }).then(
+      (found) => {
+        if (alive) setIds(found);
+      },
+      () => {
+        if (alive) setIds([]);
+      },
+    );
+    return () => {
+      alive = false;
+    };
+  }, [enabled]);
+  return ids;
+}
 
 /**
  * Notices for Keyrook Authenticator's product key binding:
  * - `unconfirmed`: key opened from a box without a verified root binding; read-only until confirmed or secured here.
- * - `replace`: account asked to replace the key; read-only until the user supplies the password or recovery key.
+ * - `replace`: account asked to replace the key; read-only until the user supplies an account passkey, password, or recovery key.
  */
 export function KeyNotices({
   standing,
@@ -29,6 +55,10 @@ export function KeyNotices({
   const [recoveryKey, setRecoveryKey] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const canPasskey = Boolean(host().accountPasskeys?.touchPrf);
+  const passkeyIds = useRootPasskeys(
+    canPasskey && (standing === 'replace' || (standing === 'unconfirmed' && open && view !== null && view.skipped === 0)),
+  );
 
   if (!standing || standing === 'bound') return null;
 
@@ -73,6 +103,27 @@ export function KeyNotices({
     }
   };
 
+  const submitSecureWithPasskey = async () => {
+    const passkeys = host().accountPasskeys;
+    if (!passkeys?.touchPrf || passkeyIds.length === 0) return;
+    setError(null);
+    setBusy(true);
+    try {
+      const passkey = await passkeys.touchPrf(passkeyIds);
+      await send({
+        type: 'key/secure',
+        passkey,
+        andEnd: Boolean(view && (view.link || view.linkUnread)),
+      });
+      reset();
+      onDone?.();
+    } catch (cause) {
+      setError(errorText(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const submitReplace = async () => {
     setError(null);
     setBusy(true);
@@ -81,6 +132,23 @@ export function KeyNotices({
         type: 'key/replace',
         ...(bySheet ? { recoveryKey: recoveryKey.trim() } : { password }),
       });
+      reset();
+      onDone?.();
+    } catch (cause) {
+      setError(errorText(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitReplaceWithPasskey = async () => {
+    const passkeys = host().accountPasskeys;
+    if (!passkeys?.touchPrf || passkeyIds.length === 0) return;
+    setError(null);
+    setBusy(true);
+    try {
+      const passkey = await passkeys.touchPrf(passkeyIds);
+      await send({ type: 'key/replace', passkey });
       reset();
       onDone?.();
     } catch (cause) {
@@ -123,6 +191,19 @@ export function KeyNotices({
                   <p className="text-[12px]">{t('key.secureBody')}</p>
                   {view?.link && <p className="text-[12px]">{t('key.secureEndsLink')}</p>}
                   {!view?.link && view?.linkUnread && <p className="text-[12px]">{t('key.secureEndsLinkUnread')}</p>}
+                  {passkeyIds.length > 0 && (
+                    <Button
+                      size="sm"
+                      variant={endsLink ? 'danger' : 'primary'}
+                      data-testid="key-secure-passkey"
+                      disabled={busy}
+                      onClick={() => void submitSecureWithPasskey()}
+                      className="self-start"
+                    >
+                      {busy ? <Spinner /> : <KeyIcon className="h-3.5 w-3.5" />}
+                      {t('key.usePasskey')}
+                    </Button>
+                  )}
                   {bySheet ? (
                     <Field
                       label={t('recover.keyLabel')}
@@ -204,6 +285,19 @@ export function KeyNotices({
           </div>
         ) : (
           <div className="mt-2.5 flex flex-col gap-2.5">
+            {passkeyIds.length > 0 && (
+              <Button
+                size="sm"
+                variant="primary"
+                data-testid="key-replace-passkey"
+                disabled={busy}
+                onClick={() => void submitReplaceWithPasskey()}
+                className="self-start"
+              >
+                {busy ? <Spinner /> : <KeyIcon className="h-3.5 w-3.5" />}
+                {t('key.usePasskey')}
+              </Button>
+            )}
             {bySheet ? (
               <Field
                 label={t('recover.keyLabel')}

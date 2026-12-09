@@ -9,6 +9,7 @@
  */
 import {
   accountRootFor,
+  accountRootFromPasskey,
   adoptDataKey,
   authenticatorKeyUses,
   DecryptionError,
@@ -17,6 +18,7 @@ import {
   drainPreviousItems,
   dropPreviousKey,
   exportDataKey,
+  fromBase64,
   heldAfter,
   heldKeyOf,
   heldMade,
@@ -68,7 +70,7 @@ import { platform } from './platform.js';
 import { bindingFirstRun } from './storage.js';
 import { accountKeysFor, adapter, noteSessionAccount, PRODUCT } from './sync.js';
 import { fail } from '@authx/ui/i18n/errors.js';
-import type { KeptArchive, KeySecureView, KeyStanding } from '@authx/ui/lib/protocol.js';
+import type { KeptArchive, KeySecureView, KeyStanding, PasskeyPrfSent } from '@authx/ui/lib/protocol.js';
 
 export type OpenedAccountKey =
   | {
@@ -419,14 +421,50 @@ export async function cancelStartOver(data: VaultData): Promise<void> {
   await platform().memory.set(WAITING, waiting);
 }
 
-/** Opens the account root from a password or recovery key typed by the user. */
+/** Credential ids of unlocking account passkeys on the signed-in account, if any. */
+export async function rootPasskeyIds(data: VaultData): Promise<string[]> {
+  const state = data.account.keys;
+  if (!state) return [];
+  try {
+    const held = await adapter().accountKeys();
+    if (held.accountId !== state.accountId) return [];
+    return (held.passkeyWraps ?? []).map((entry) => entry.id);
+  } catch {
+    return [];
+  }
+}
+
+/** Opens the account root from a passkey PRF answer, password, or recovery key supplied by the user. */
 export async function openTypedRoot(
   data: VaultData,
-  typed: { password?: string; recoveryKey?: string },
+  typed: { password?: string; recoveryKey?: string; passkey?: PasskeyPrfSent },
 ): Promise<AccountRoot> {
   const state = data.account.keys;
   if (!state) fail('error.server.noProductKey');
   const api = adapter();
+  if (typed.passkey) {
+    let prf: Uint8Array | null = null;
+    if (typeof typed.passkey.prf === 'string') {
+      try {
+        const bytes = fromBase64(typed.passkey.prf);
+        prf = bytes.length === 32 ? bytes : null;
+      } catch {
+        prf = null;
+      }
+    }
+    const noUnlock = data.account.method === 'provider' ? 'error.passkey.noUnlockProvider' : 'error.passkey.noUnlock';
+    if (!prf || typeof typed.passkey.credentialId !== 'string') fail(noUnlock);
+    const unwrapped = await accountRootFromPasskey(api, state.accountId, {
+      credentialId: typed.passkey.credentialId,
+      prf,
+    });
+    if (!unwrapped) fail(noUnlock);
+    if (state.rootsLeft?.includes(unwrapped.root.publicKey)) fail('error.keys.refused');
+    if (unwrapped.root.publicKey !== unwrapped.reportedRoot) {
+      throw new Error('The server reported an account key other than the one that opened.');
+    }
+    return unwrapped.root;
+  }
   if (typed.recoveryKey) {
     if (!isWellFormedRecoveryKey(typed.recoveryKey)) fail('error.recoveryKeyMalformed');
     const held = await api.accountKeys();

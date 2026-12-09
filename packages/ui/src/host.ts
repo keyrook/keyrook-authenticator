@@ -1,6 +1,6 @@
 import type { PasskeySignInOptions, PasskeyUnlockKind } from '@authx/core';
 import type { SettingsFragment } from './lib/deep-link.js';
-import type { Envelope, PasskeyTouchSent, Request } from './lib/protocol.js';
+import type { Envelope, PasskeyPrfSent, PasskeyTouchSent, Request } from './lib/protocol.js';
 
 /**
  * What the pages need from whatever runs them, and nothing more. The
@@ -177,6 +177,12 @@ export interface AccountPasskeys {
    * the platform cannot ask.
    */
   touch(challenge: () => Promise<PasskeySignInOptions>): Promise<PasskeyTouchSent>;
+  /**
+   * Asks one of the signed-in account's unlocking passkeys for its PRF answer
+   * alone using a local random challenge: no assertion is sent to the server,
+   * because opening the root wrap locally proves possession of the passkey.
+   */
+  touchPrf?(credentialIds: readonly string[]): Promise<PasskeyPrfSent>;
 }
 
 /**
