@@ -74,6 +74,7 @@ import type {
   SecondStepRequired,
   EmergencyGrant,
   EmergencyState,
+  EmergencyWait,
   OrgCollection,
   LinkState,
   KeyBindingState,
@@ -103,13 +104,17 @@ import {
   openContactKeyWithProduct,
   openContactKeyWithRoot,
   openContactPin,
+  openEmergencyGrant,
   sealContactKeyToRoot,
   sealContactKeyUnderProduct,
   sealContactPin,
-  sealEmergencyKey,
+  sealEmergencyGrant,
+  sealEmergencyReadKey,
+  EMERGENCY_PRODUCTS,
   type ContactKey,
   type ContactPin,
   type ContactRootBox,
+  type EmergencyGrantChoice,
 } from '../keys/contact.js';
 import {
   newMemberKey,
@@ -2690,7 +2695,7 @@ interface EmergencyHere {
   /** Whether the root vouches for the contact key: nothing is handed over from one it does not. */
   bound: boolean;
   held: Held;
-  products: { product: string; key: CryptoKey }[];
+  products: { product: string; key: CryptoKey; keyGeneration: number }[];
   contactKey: ContactKey;
   state: EmergencyState;
 }
@@ -2698,7 +2703,7 @@ interface EmergencyHere {
 async function openEmergencyHere(api: HttpSyncAdapter, server: AccountServer, proof: ConsoleProof): Promise<EmergencyHere> {
   const held = withRoot(await api.consoleKeys());
   const { root } = await opened(() => openRoot(server, held, proof), proof);
-  const products = (await knownBoxes(held, root)).map(({ product, key }) => ({ product, key }));
+  const products = (await knownBoxes(held, root)).map(({ product, key, keyGeneration }) => ({ product, key, keyGeneration }));
   let state = await api.emergency();
   let contactKey: ContactKey | null = null;
   // Sealed to the root again when there is no box of it this root opens.
@@ -2766,11 +2771,42 @@ async function contactPinOf(here: EmergencyHere, otherId: string, product: strin
   }
 }
 
+const grantTampered = () => new Error('Your choice for this emergency contact does not check out. Name them again.');
+
+function sameEmergencyProducts(listed: readonly string[], sealed: readonly string[]): boolean {
+  if (listed.length !== sealed.length) return false;
+  const sorted = [...listed].sort();
+  return sorted.every((product, index) => product === sealed[index]);
+}
+
+function knownEmergencyProducts(products: readonly string[]): string[] {
+  if (!Array.isArray(products) || products.length === 0) throw new Error('Malformed emergency grant.');
+  for (const product of products) {
+    if (typeof product !== 'string' || !EMERGENCY_PRODUCTS.includes(product)) throw new Error('Not a Keyrook product name.');
+  }
+  return [...new Set(products)].sort();
+}
+
+async function openVerifiedGrant(contactKey: ContactKey, grantorId: string, grant: EmergencyGrant): Promise<EmergencyGrantChoice | null> {
+  if (!grant.grantBox) return null;
+  let choice: EmergencyGrantChoice;
+  try {
+    choice = await openEmergencyGrant(contactKey, boxFrom<SealedBox>(grant.grantBox), grantorId, grant.id);
+  } catch {
+    return null;
+  }
+  if (choice.contactId !== null && grant.contactId !== choice.contactId) return null;
+  if (!sameEmergencyProducts(grant.products, choice.products)) return null;
+  if (choice.products.some((product) => !EMERGENCY_PRODUCTS.includes(product))) return null;
+  return choice;
+}
+
 /**
- * A pin of the key someone has now, sealed again under every product's key
- * that holds no pin of it: a product the account signed in to after the code
- * matched trusts the same key, without the two comparing again. A key no
- * product pinned is left for the two to compare.
+ * A compared pin of the key someone has now, sealed again under every
+ * product's key that holds no compared pin of it: a product the account signed
+ * in to after the code matched trusts the same key, without the two comparing
+ * again. Unchecked pins are never spread, and a key no product compared is
+ * left for the two to compare.
  */
 async function spreadContactPins(api: HttpSyncAdapter, here: EmergencyHere): Promise<EmergencyState> {
   let state = here.state;
@@ -2782,10 +2818,11 @@ async function spreadContactPins(api: HttpSyncAdapter, here: EmergencyHere): Pro
   for (const [otherId, otherKey] of listed) {
     const pins = new Map<string, ContactPin | null>();
     for (const { product } of here.products) pins.set(product, await contactPinOf(here, otherId, product));
-    const held = [...pins.values()].find((pin) => pin?.contactKey === otherKey);
+    const held = [...pins.values()].find((pin) => pin?.compared === true && pin.contactKey === otherKey);
     if (!held) continue;
     for (const { product, key } of here.products) {
-      if (pins.get(product)?.contactKey === otherKey) continue;
+      const existing = pins.get(product);
+      if (existing?.compared === true && existing.contactKey === otherKey) continue;
       state = await api.putContactPin(otherId, product, wire(await sealContactPin(key, held, here.held.accountId, otherId, product)));
     }
   }
@@ -2798,58 +2835,161 @@ function emergencyOther(grant: EmergencyGrant, accountId: string): string | null
 }
 
 /**
- * Every chosen product's key, sealed to each contact whose key a pin of that
- * product holds and the server still lists. Those whose key no pin holds are
- * named, to compare first.
- */
+ * The key each chosen product's records are sealed under, drawn from the
+ * product key of the generation the page opened, sealed to each contact whose
+ * sealed grant choice checks out under this account's contact key, names that
+ * contact and key, and whose key a compared pin of that product holds. Those
+ * awaiting comparison are named, to compare first. A tampered or missing grant
+ * choice stops before anything is handed over. */
 async function handOverFromPage(api: HttpSyncAdapter, here: EmergencyHere): Promise<{ state: EmergencyState; compare: string[] }> {
   if (!here.bound) throw new Error('This account’s contact key isn’t confirmed yet. Open a Keyrook app signed in to this account, then try again.');
+  const verified: { grant: EmergencyGrant; choice: EmergencyGrantChoice }[] = [];
+  for (const grant of here.state.named) {
+    const choice = await openVerifiedGrant(here.contactKey, here.held.accountId, grant);
+    if (!choice) throw grantTampered();
+    verified.push({ grant, choice });
+  }
   let state = here.state;
   const compare = new Set<string>();
-  for (const grant of here.state.named) {
+  for (const { grant, choice } of verified) {
     if (!grant.contactId || !grant.otherKey) continue;
-    for (const product of grant.products) {
-      if (grant.boxes.includes(product)) continue;
-      const key = here.products.find((opened) => opened.product === product)?.key;
-      if (!key) continue;
-      const pinned = (await contactPinOf({ ...here, state }, grant.contactId, product))?.contactKey;
-      if (!pinned || pinned !== grant.otherKey) {
+    if (choice.contactId !== grant.contactId || choice.contactKey !== grant.otherKey) {
+      compare.add(grant.id);
+      continue;
+    }
+    for (const product of choice.products) {
+      if (!EMERGENCY_PRODUCTS.includes(product)) continue;
+      const opened = here.products.find((each) => each.product === product);
+      if (!opened) continue;
+      const generation = opened.keyGeneration;
+      if ((grant.readBoxes ?? []).some((box) => box.product === product && box.generation === generation)) continue;
+      const pin = await contactPinOf({ ...here, state }, grant.contactId, product);
+      if (!pin || !pin.compared || pin.contactKey !== grant.otherKey) {
         compare.add(grant.id);
         continue;
       }
-      const box = await sealEmergencyKey(key, { grantor: here.contactKey, grantorId: here.held.accountId, contactKey: pinned, contactId: grant.contactId }, product);
-      state = await api.putEmergencyKeyBox(grant.id, product, wire(box));
+      const box = await sealEmergencyReadKey(
+        opened.key,
+        { grantor: here.contactKey, grantorId: here.held.accountId, contactKey: choice.contactKey, contactId: choice.contactId },
+        product,
+        generation,
+      );
+      state = await api.putEmergencyKeyBox(grant.id, product, generation, wire(box));
     }
   }
   return { state, compare: [...compare] };
+}
+
+/**
+ * Names an emergency contact from the account page, sealing the grantor's
+ * choice of contact, products and grant under their bound contact key so the
+ * server cannot widen it.
+ */
+export async function consoleEmergencyName(
+  api: HttpSyncAdapter,
+  server: AccountServer,
+  input: { email: string; waitDays: EmergencyWait; products: string[]; proof: ConsoleProof },
+): Promise<EmergencyState> {
+  const here = await openEmergencyHere(api, server, input.proof);
+  if (!here.bound) throw new Error('This account’s contact key isn’t confirmed yet. Open a Keyrook app signed in to this account, then try again.');
+  const products = knownEmergencyProducts(input.products);
+  const id = newId();
+  const email = input.email.trim();
+  const grantBox = await sealEmergencyGrant(
+    here.contactKey,
+    { contactEmail: email.toLowerCase(), contactId: null, contactKey: null, products },
+    here.held.accountId,
+    id,
+  );
+  const state = await api.nameEmergencyContact({ id, email, waitDays: input.waitDays, products, grantBox: wire(grantBox) });
+  const created = state.named.find((entry) => entry.id === id);
+  if (!created || !(await openVerifiedGrant(here.contactKey, here.held.accountId, created))) {
+    throw grantTampered();
+  }
+  return state;
+}
+
+/**
+ * Changes an emergency grant's wait or products from the account page,
+ * checking the existing sealed choice first and sealing the updated one under
+ * the grantor's bound contact key.
+ */
+export async function consoleEmergencyChange(
+  api: HttpSyncAdapter,
+  server: AccountServer,
+  input: { grantId: string; waitDays?: EmergencyWait; products?: string[]; proof: ConsoleProof },
+): Promise<EmergencyState> {
+  const here = await openEmergencyHere(api, server, input.proof);
+  if (!here.bound) throw new Error('This account’s contact key isn’t confirmed yet. Open a Keyrook app signed in to this account, then try again.');
+  const grant = here.state.named.find((entry) => entry.id === input.grantId);
+  if (!grant) throw new Error('You did not name that contact.');
+  const choice = await openVerifiedGrant(here.contactKey, here.held.accountId, grant);
+  if (!choice) throw grantTampered();
+  if (input.products !== undefined) {
+    const products = knownEmergencyProducts(input.products);
+    const grantBox = await sealEmergencyGrant(here.contactKey, { ...choice, products }, here.held.accountId, grant.id);
+    const state = await api.changeEmergencyContact(grant.id, {
+      ...(input.waitDays !== undefined ? { waitDays: input.waitDays } : {}),
+      products,
+      grantBox: wire(grantBox),
+    });
+    const updated = state.named.find((entry) => entry.id === grant.id);
+    const verified = updated && (await openVerifiedGrant(here.contactKey, here.held.accountId, updated));
+    if (!verified || !sameEmergencyProducts(verified.products, products)) throw grantTampered();
+    return state;
+  }
+  return api.changeEmergencyContact(grant.id, { ...(input.waitDays !== undefined ? { waitDays: input.waitDays } : {}) });
 }
 
 /** How the person answered the code: it matched, they chose not to compare, or they stopped. */
 export type EmergencyCompareAnswer = 'match' | 'unchecked' | null;
 
 /**
- * Compares the code with the other side of a grant, and on the person's
- * answer pins their key under every product's key, then hands over what this
- * account chose for its own contacts. The proof is asked once: `compare` is
- * shown the code while the two screens are compared. An account no product
- * signed in to yet has no key to pin under: the code is shown, for the other
- * side to compare, and `pinned` says nothing was kept of the answer.
+ * Compares the code with the other side of a grant, and on a match locks the
+ * contact into the grantor's sealed grant choice, pins their key under every
+ * product's key, then hands over what this account chose for its own contacts.
+ * An unchecked answer never locks the grant, never downgrades a compared pin,
+ * and never hands anything over.
  */
 export async function consoleEmergencyTrust(
   api: HttpSyncAdapter,
   server: AccountServer,
-  input: { grantId: string; proof: ConsoleProof; compare: (code: string) => Promise<EmergencyCompareAnswer> },
+  input: { grantId: string; proof: ConsoleProof; compare: (code: string, choice?: EmergencyGrantChoice) => Promise<EmergencyCompareAnswer> },
 ): Promise<{ state: EmergencyState; compare: string[]; pinned: boolean } | null> {
   const here = await openEmergencyHere(api, server, input.proof);
   const grant = [...here.state.named, ...here.state.namedMe].find((entry) => entry.id === input.grantId);
   const otherId = grant && emergencyOther(grant, here.held.accountId);
   if (!grant || !otherId) throw new Error('They have not accepted yet.');
   if (!grant.otherKey) throw new Error('They have no contact key yet: it is made the next time they open Keyrook.');
+  const isGrantor = grant.grantorId === here.held.accountId;
+  let choice: EmergencyGrantChoice | null = null;
+  if (isGrantor) {
+    if (!here.bound) throw new Error('This account’s contact key isn’t confirmed yet. Open a Keyrook app signed in to this account, then try again.');
+    choice = await openVerifiedGrant(here.contactKey, here.held.accountId, grant);
+    if (!choice) throw grantTampered();
+  }
   const code = await contactCode({ accountId: here.held.accountId, contactKey: here.contactKey.publicKey }, { accountId: otherId, contactKey: grant.otherKey });
-  const answer = await input.compare(code);
+  const answer = await input.compare(code, choice ?? undefined);
   if (!answer) return null;
   let state = here.state;
+  if (isGrantor && answer === 'match') {
+    const updatedBox = await sealEmergencyGrant(
+      here.contactKey,
+      { contactEmail: choice!.contactEmail, contactId: grant.contactId!, contactKey: grant.otherKey, products: choice!.products },
+      here.held.accountId,
+      grant.id,
+    );
+    state = await api.putEmergencyGrantBox(grant.id, wire(updatedBox));
+    const updated = state.named.find((entry) => entry.id === grant.id);
+    const verified = updated && (await openVerifiedGrant(here.contactKey, here.held.accountId, updated));
+    if (!verified || verified.contactId !== grant.contactId || verified.contactKey !== grant.otherKey) {
+      throw grantTampered();
+    }
+  }
   for (const { product, key } of here.products) {
+    const existing = await contactPinOf({ ...here, state }, otherId, product);
+    // An unchecked answer replaces no compared pin, whatever key is listed now.
+    if (answer === 'unchecked' && existing?.compared === true) continue;
     const box = await sealContactPin(key, { contactKey: grant.otherKey, compared: answer === 'match' }, here.held.accountId, otherId, product);
     state = await api.putContactPin(otherId, product, wire(box));
   }

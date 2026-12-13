@@ -499,6 +499,14 @@ describe('English that comes from elsewhere', () => {
     'That is not a product key.',
     'The server lists another contact key for this account.',
     'This account’s contact key does not open here. Open a Keyrook app signed in to this account, then try again.',
+    // The grantor's sealed choice of contact and products, and the key that
+    // only reads records handed over in place of the product key.
+    'That emergency grant id is taken. Name them again.',
+    'Malformed emergency grant id.',
+    'Malformed emergency grant.',
+    'That is not a records key.',
+    'That product cannot be read by an emergency contact.',
+    'Your choice for this emergency contact does not check out. Name them again.',
     // View-only administration in a family's shared vaults happens on
     // account.keyrook.com; user-facing refusals when this app writes a
     // view-only vault are mapped in errors.ts (`error.family.viewOnly`,

@@ -11,6 +11,7 @@
 import { DecryptionError, generateDataKey, openDataKey, sealDataKey, wrapDataKey, type SealedBox } from '../crypto/aead.js';
 import { keyCheckDigest, makeBinding, productKeyDigest, type KeyBinding } from '../keys/binding.js';
 import { openProductBox, sealProductBox } from '../keys/box.js';
+import { openContactKeyWithProduct, openContactPin, sealContactKeyUnderProduct, sealContactPin, type ContactKey, type ContactPin } from '../keys/contact.js';
 import { chainBack, chainFrom, checkedLinks, type ChainPlace } from '../keys/chain.js';
 import { openMemberKeyWithProduct, sealMemberKeyUnderProduct, type MemberKey } from '../keys/org/member.js';
 import { openRootPin, sealRootPin } from '../keys/pin.js';
@@ -38,6 +39,7 @@ import { prelogin, providerRegister, register, SyncHttpError, type Fetcher, type
 import type { AccountKeysResponse, InitialKeys, KeyBindingState, LoginResponse, NewKeyBinding, ProviderLogin, ProviderTicket, RootSeen, SecondStepProof } from '../sync/protocol.js';
 import { deriveKeyCheck, deriveRecoveryAuthHash } from '../sync/recovery.js';
 import { unwrapPairedProductKey, wrapProductKeyForPairing, type PairingKeys } from '../sync/pairing.js';
+import { boxFrom, wire } from './wire.js';
 
 /** Where the account lives, for the calls made before there is a session. */
 export interface AccountServer {
@@ -974,7 +976,11 @@ function assertRootHeld(root: AccountRoot, productKey: ProductKey, held: Account
  * refuses it unless that is the account's root now. Each family's member key
  * this product holds is put under the new key once the box is replaced, as
  * the product's pin of each family is when it next opens it
- * (`openFamily`'s `previousKey`).
+ * (`openFamily`'s `previousKey`). So are the account's contact key and this
+ * product's pins of emergency contacts: each that opens under the old key,
+ * as the same contact key, is sealed again under the new one. One that does
+ * not open stays as it is, and is opened from the root again, or compared
+ * again.
  */
 export async function replaceProductKey(
   api: HttpSyncAdapter,
@@ -998,12 +1004,14 @@ export async function replaceProductKey(
       throw new Error('Your key for your family does not open with this app’s key. Nothing was changed.');
     }
   }
+  const emergency = await emergencyUnder(api, productKey);
   const next = await replacementOf(root, productKey, productKey.keyGeneration);
   const updated = await api.replaceBox({ ...next.request, rootGeneration: held.root.generation });
   assertSameAccount(updated, accountId);
   for (const { orgId, member } of members) {
     await api.putOrgProductBox(orgId, product, { box: { ...(await sealMemberKeyUnderProduct(member, next.key, orgId, accountId, product)) } });
   }
+  await carryEmergency(api, emergency, next.key, accountId, product);
   const { mustReplace: _mustReplace, ...keptProductKey } = productKey;
   const keptChain = await checkedLinks(root, placeOf(accountId, product), productKey.chain ?? []);
   return {
@@ -1018,6 +1026,52 @@ export async function replaceProductKey(
     },
     previousKey: productKey.key,
   };
+}
+
+/** The account's contact key and this product's pins of contacts, as they open under the key about to be replaced. */
+async function emergencyUnder(api: HttpSyncAdapter, productKey: ProductKey): Promise<{ contact: ContactKey | null; pins: { contactId: string; pin: ContactPin }[] }> {
+  const { accountId, product, key } = productKey;
+  const state = await api.emergency();
+  let contact: ContactKey | null = null;
+  if (state.myKey?.box) {
+    try {
+      const opened = await openContactKeyWithProduct(boxFrom(state.myKey.box), key, accountId, product);
+      // The same key the server lists, or it is not carried: the root opens the account's own.
+      if (opened.publicKey === state.myKey.publicKey) contact = opened;
+    } catch (error) {
+      if (!(error instanceof DecryptionError)) throw error;
+    }
+  }
+  const pins: { contactId: string; pin: ContactPin }[] = [];
+  for (const entry of state.pins) {
+    if (entry.product !== product) continue;
+    try {
+      pins.push({ contactId: entry.contactId, pin: await openContactPin(key, boxFrom(entry.box), accountId, entry.contactId, product) });
+    } catch (error) {
+      if (!(error instanceof DecryptionError)) throw error;
+    }
+  }
+  return { contact, pins };
+}
+
+/** Seals what `emergencyUnder` opened again under the new key. A contact gone since keeps no pin. */
+async function carryEmergency(
+  api: HttpSyncAdapter,
+  under: { contact: ContactKey | null; pins: { contactId: string; pin: ContactPin }[] },
+  key: CryptoKey,
+  accountId: string,
+  product: string,
+): Promise<void> {
+  if (under.contact) {
+    await api.putContactKey({ publicKey: under.contact.publicKey, productBoxes: [{ product, box: wire(await sealContactKeyUnderProduct(under.contact, key, accountId, product)) }] });
+  }
+  for (const { contactId, pin } of under.pins) {
+    try {
+      await api.putContactPin(contactId, product, wire(await sealContactPin(key, pin, accountId, contactId, product)));
+    } catch (error) {
+      if (!(error instanceof SyncHttpError) || error.status !== 404) throw error;
+    }
+  }
 }
 
 /**

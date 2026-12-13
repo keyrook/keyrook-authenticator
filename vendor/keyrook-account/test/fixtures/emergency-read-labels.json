@@ -1,0 +1,29 @@
+{
+  "inputs": {
+    "GRANTOR_ID": "7a1e2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b",
+    "CONTACT_ID": "e5f6a7b8-c9d0-4e1f-9a2b-3c4d5e6f7a8b",
+    "PRODUCT": "passhold",
+    "GENERATION": 2,
+    "GRANTOR_CONTACT_PKCS8": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgZM+/8GWcwS7r/CHnJoNT5q0vwyyuCJgysGpVQ8Q5fUyhRANCAASLWRI89w4rGnl365bfmEyrkoeMM/D+YajMN90HF3M7iqg935s0qXIddF08gzkPhKBs4N2p39Tlr0omFDN/S+7v",
+    "CONTACT_CONTACT_PKCS8": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgucsjFVW9GWR4DzCRV9cK/TX2E8/VoqR63znEQNXrwfShRANCAAQqXfwUVSrSqr61Q/3tq7WGv4/lXOt0CxTo4/ZpYMMY21SOfXFat8uXlq+pZqe2PmILI8jopIXNaGCzeuZPHImm",
+    "GRANTOR_PRODUCT_KEY": "lLKNi6F6aCV+Aqb9mHQl/JWfpwXUZIO02A7Ez0fwv6w=",
+    "CONTACT_PRODUCT_KEY": "X+wtx8vsR+C1WB4iGQxWdFA+RlneNNtEQHN7lW4Jv4Q="
+  },
+  "publicKeys": {
+    "grantorContact": "BItZEjz3DisaeXfrlt+YTKuSh4wz8P5hqMw33QcXczuKqD3fmzSpch10XTyDOQ+EoGzg3anf1OWvSiYUM39L7u8=",
+    "contactContact": "BCpd/BRVKtKqvrVD/e2rtYa/j+Vc63QLFOjj9mlgwxjbVI59cVq3y5eWr6lmp7Y+YgsjyOikhc1oYLN65k8ciaY="
+  },
+  "readBox": {
+    "epk": "BIcrGgU3CeV7r5jyvMirfQSrehb0GWFAtPekc4ZXdLeCeZDWYRcgDAxyawPErx+cwGhySRYrR6kMmacfmOgThoY=",
+    "iv": "iaWbrKefQF5VI4cO",
+    "ct": "l31BW8u0IRbUhrIrei6fjD8gCKM8ktll9hMg+5svf6OTOk2QkUC9AexfbrTPtXth"
+  },
+  "held": {
+    "iv": "Xb2IigfZqfmc9QRp",
+    "ct": "kZe14SMki5WsyTBD+o0qLr2tepORAUzdL3Ykk17t9V7eNjYVLhoJ9NlFaRlw5AvL"
+  },
+  "sample": {
+    "iv": "8BVjbC+iLb5PlDUA",
+    "ct": "jqUMQ/GhWeCBu1Uo9822ggCamaPtW7vcp6GMCEAgMVeRlyEjcbPLNcjuqBZGpEeKIjumNoBZZwpsi+BA6Ty1NXb788Wf"
+  }
+}

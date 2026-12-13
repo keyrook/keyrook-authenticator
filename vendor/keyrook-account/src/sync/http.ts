@@ -1424,8 +1424,16 @@ export class HttpSyncAdapter implements SyncAdapter {
   }
 
   /** By the grantor: a product's key sealed to the contact's key. */
-  async putEmergencyKeyBox(grantId: string, product: string, box: OrgBox): Promise<EmergencyState> {
+  async putEmergencyKeyBox(grantId: string, product: string, generation: number, box: OrgBox): Promise<EmergencyState> {
     return this.authed<EmergencyState>(`/emergency/contacts/${encodeURIComponent(grantId)}/boxes/${encodeURIComponent(product)}`, {
+      method: 'PUT',
+      body: JSON.stringify({ box, generation }),
+    });
+  }
+
+  /** By the grantor: their sealed choice of contact, products and grant, under their own contact key. */
+  async putEmergencyGrantBox(grantId: string, box: OrgBox): Promise<EmergencyState> {
+    return this.authed<EmergencyState>(`/emergency/contacts/${encodeURIComponent(grantId)}/grant`, {
       method: 'PUT',
       body: JSON.stringify({ box }),
     });
@@ -1452,7 +1460,7 @@ export class HttpSyncAdapter implements SyncAdapter {
   }
 
   /** By the contact, once open: the boxes of the products this session reads with. */
-  async emergencyBoxes(grantId: string): Promise<{ grantorId: string; boxes: { product: string; box: OrgBox }[] }> {
+  async emergencyBoxes(grantId: string): Promise<{ grantorId: string; boxes: { product: string; generation: number; box: OrgBox }[] }> {
     return this.authed(`/emergency/named-by/${encodeURIComponent(grantId)}/boxes`, { method: 'GET' });
   }
 

@@ -2347,6 +2347,10 @@ export interface EmergencyGrant {
   products: string[];
   /** The products a handover box is waiting for. */
   boxes: string[];
+  /** Each records key handed over: the product, and the generation of the product key it was drawn from. */
+  readBoxes: { product: string; generation: number }[];
+  /** The grantor's own sealed choice of contact, products and grant; sent only to the grantor. */
+  grantBox?: OrgBox | null;
   createdAt: number;
   acceptedAt: number | null;
   requestedAt: number | null;
@@ -2390,15 +2394,26 @@ export interface EmergencyKeyRequest {
 
 /** `POST /emergency/contacts`: naming someone, by address. */
 export interface EmergencyNameRequest {
+  /** The grant's id, chosen by the grantor so `grantBox` can bind to it before upload. */
+  id?: string;
   email: string;
   waitDays: EmergencyWait;
   products: string[];
+  /** The grantor's choice of contact, products and grant, sealed under their contact key. */
+  grantBox?: OrgBox;
 }
 
 /** `PATCH /emergency/contacts/:id`: the wait, or the products, changed. */
 export interface EmergencyChangeRequest {
   waitDays?: EmergencyWait;
   products?: string[];
+  /** The grantor's updated sealed choice when the products change. */
+  grantBox?: OrgBox;
+}
+
+/** `PUT /emergency/contacts/:id/grant`: the grantor's sealed choice for one grant. */
+export interface EmergencyGrantBoxRequest {
+  box: OrgBox;
 }
 
 /** `GET /emergency/named-by/:grantor/sync`: the grantor's records of one product, read only. */

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   contactCode,
   DecryptionError,
-  emergencyHeldAad,
   exportDataKey,
   generateDataKey,
   newAccountRoot,
@@ -12,15 +11,18 @@ import {
   openContactKeyWithProduct,
   openContactKeyWithRoot,
   openContactPin,
+  openEmergencyGrant,
   openEmergencyKey,
-  openHeldEmergencyKey,
-  openHeldEmergencyKeyDrawn,
+  openEmergencyReadKey,
+  openHeldReadKey,
   sealContactKeyToRoot,
   sealContactKeyUnderProduct,
   sealContactPin,
   sealEmergencyBox,
-  sealEmergencyKey,
-  sealHeldEmergencyKey,
+  sealEmergencyGrant,
+  sealEmergencyReadKey,
+  EMERGENCY_PRODUCTS,
+  emergencyReadHeldAad,
   sealOrgKey,
   type ContactKey,
 } from '../src/index.js';
@@ -108,133 +110,216 @@ describe('a contact pin', () => {
   });
 });
 
-describe('a product key handed over', () => {
-  it('opens for the contact alone, as from the grantor they pinned, for that product alone', async () => {
-    const { minh, lan, hoa, server } = await people();
-    const passhold = await generateDataKey();
-    const box = await sealEmergencyKey(passhold, sending(minh, lan.publicKey), 'passhold');
-    const to = receiving(lan, minh.publicKey);
-    expect(await exportDataKey(await openEmergencyKey(box, to, 'passhold'))).toBe(await exportDataKey(passhold));
+/** As Passhold draws the key its records are sealed under from its product key. */
+async function recordsKeyOf(productKey: CryptoKey): Promise<CryptoKey> {
+  const base = await crypto.subtle.importKey('raw', await crypto.subtle.exportKey('raw', productKey), 'HKDF', false, ['deriveKey']);
+  return crypto.subtle.deriveKey(
+    { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: new TextEncoder().encode('passhold:v1:records') },
+    base,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt'],
+  );
+}
 
-    // Someone else holding it, or said to be someone else.
-    expect(await refused(openEmergencyKey(box, { ...to, contact: hoa }, 'passhold'))).toBe('refused');
-    expect(await refused(openEmergencyKey(box, { ...to, contact: hoa, contactId: HOA }, 'passhold'))).toBe('refused');
-    // From someone other than the grantor Lan pinned.
-    expect(await refused(openEmergencyKey(box, { ...to, grantorKey: hoa.publicKey }, 'passhold'))).toBe('refused');
-    expect(await refused(openEmergencyKey(box, { ...to, grantorId: HOA }, 'passhold'))).toBe('refused');
-    // Read as another product's key: the grantor chose Passhold alone.
-    expect(await refused(openEmergencyKey(box, to, 'authenticator'))).toBe('refused');
+const text = (value: string) => new TextEncoder().encode(value);
+
+describe('a records key handed over', () => {
+  it('is offered for Passhold alone: Authenticator seals its records under its product key itself', async () => {
+    expect(EMERGENCY_PRODUCTS).toEqual(['passhold']);
+    const { minh, lan } = await people();
+    await expect(sealEmergencyReadKey(await generateDataKey(), sending(minh, lan.publicKey), 'authenticator', 1)).rejects.toThrow(
+      'That product cannot be read by an emergency contact.',
+    );
+  });
+
+  it('opens what Passhold sealed under its records key, for the contact alone, from the grantor they pinned, for that product and generation alone', async () => {
+    const { minh, lan, hoa } = await people();
+    const passhold = await generateDataKey();
+    const own = await generateDataKey();
+    const box = await sealEmergencyReadKey(passhold, sending(minh, lan.publicKey), 'passhold', 3);
+    const to = receiving(lan, minh.publicKey);
+    const opened = await openEmergencyReadKey(box, to, 'passhold', 3, own);
+    expect(opened.generation).toBe(3);
+    const record = await seal(await recordsKeyOf(passhold), text('a login'));
+    expect(new TextDecoder().decode(await open(opened.key, record))).toBe('a login');
+
+    expect(await refused(openEmergencyReadKey(box, { ...to, contact: hoa }, 'passhold', 3, own))).toBe('refused');
+    expect(await refused(openEmergencyReadKey(box, { ...to, contact: hoa, contactId: HOA }, 'passhold', 3, own))).toBe('refused');
+    expect(await refused(openEmergencyReadKey(box, { ...to, grantorKey: hoa.publicKey }, 'passhold', 3, own))).toBe('refused');
+    expect(await refused(openEmergencyReadKey(box, { ...to, grantorId: HOA }, 'passhold', 3, own))).toBe('refused');
+    // A server that moves a box to another generation's place opens nothing.
+    for (const generation of [2, 4]) expect(await refused(openEmergencyReadKey(box, to, 'passhold', generation, own))).toBe('refused');
+  });
+
+  it('gives the contact nothing that opens what the grantor seals under the product key itself', async () => {
+    const { minh, lan, hoa } = await people();
+    const passhold = await generateDataKey();
+    const box = await sealEmergencyReadKey(passhold, sending(minh, lan.publicKey), 'passhold', 1);
+    const { key } = await openEmergencyReadKey(box, receiving(lan, minh.publicKey), 'passhold', 1, await generateDataKey());
+
+    // The grantor's contact key: with it, every box a third person sealed to the grantor would open.
+    const contactBox = await sealContactKeyUnderProduct(minh, passhold, MINH, 'passhold');
+    expect(await refused(openContactKeyWithProduct(contactBox, key, MINH, 'passhold'))).toBe('refused');
+    // The grantor's pins.
+    const pin = await sealContactPin(passhold, { contactKey: hoa.publicKey, compared: true }, MINH, HOA, 'passhold');
+    expect(await refused(openContactPin(key, pin, MINH, HOA, 'passhold'))).toBe('refused');
+    // Anything else sealed under the product key, such as a family's or a link's key.
+    expect(await refused(open(key, await seal(passhold, text('a member key'))))).toBe('refused');
+    // Nor is it the product key, in any form.
+    expect(key.usages).toEqual(['decrypt']);
+    expect(key.extractable).toBe(false);
+    await expect(crypto.subtle.exportKey('raw', key)).rejects.toThrow();
+    await expect(seal(key, text('a login Minh never wrote'))).rejects.toThrow();
   });
 
   it('cannot be made by a server, with a key of its own under the grantor name', async () => {
     const { minh, lan, server } = await people();
-    const forged = await sealEmergencyKey(await generateDataKey(), sending(server, lan.publicKey), 'passhold');
-    expect(await refused(openEmergencyKey(forged, receiving(lan, minh.publicKey), 'passhold'))).toBe('refused');
+    const forged = await sealEmergencyReadKey(await generateDataKey(), sending(server, lan.publicKey), 'passhold', 1);
+    expect(await refused(openEmergencyReadKey(forged, receiving(lan, minh.publicKey), 'passhold', 1, await generateDataKey()))).toBe('refused');
   });
 
   it('is sealed to the key Minh pinned: one the server swapped in opens for the server, never for Lan', async () => {
     const { minh, lan, server } = await people();
-    // Minh skipped the code, and pinned the server's key as Lan's.
-    const box = await sealEmergencyKey(await generateDataKey(), sending(minh, server.publicKey), 'passhold');
-    expect(await refused(openEmergencyKey(box, receiving(lan, minh.publicKey), 'passhold'))).toBe('refused');
+    const box = await sealEmergencyReadKey(await generateDataKey(), sending(minh, server.publicKey), 'passhold', 1);
+    expect(await refused(openEmergencyReadKey(box, receiving(lan, minh.publicKey), 'passhold', 1, await generateDataKey()))).toBe('refused');
   });
 
-  it('is told apart from every other box between the same two keys', async () => {
+  it('is told apart from every other box between the same two keys, the product key boxes of older copies included', async () => {
     const { minh, lan } = await people();
     const to = receiving(lan, minh.publicKey);
-    // A family's emergency box hands over a root, and a family key's box a family key: neither is this.
+    const own = await generateDataKey();
     const familyBox = await sealEmergencyBox(await newAccountRoot(), { sender: minh, senderId: MINH, recipientKey: lan.publicKey, recipientId: LAN }, 'fam-1');
-    expect(await refused(openEmergencyKey(familyBox, to, 'passhold'))).toBe('refused');
+    expect(await refused(openEmergencyReadKey(familyBox, to, 'passhold', 1, own))).toBe('refused');
     const orgBox = await sealOrgKey(await newOrgKey(), { sender: minh, senderId: MINH, recipientKey: lan.publicKey, recipientId: LAN }, 'fam-1', 1);
-    expect(await refused(openEmergencyKey(orgBox, to, 'passhold'))).toBe('refused');
+    expect(await refused(openEmergencyReadKey(orgBox, to, 'passhold', 1, own))).toBe('refused');
+    // A records key's box is not a product key's, and the other way about.
+    const readBox = await sealEmergencyReadKey(await generateDataKey(), sending(minh, lan.publicKey), 'passhold', 1);
+    expect(await refused(openEmergencyKey(readBox, to, 'passhold'))).toBe('refused');
   });
 
   it('is never between an account and itself', async () => {
     const { minh } = await people();
-    await expect(sealEmergencyKey(await generateDataKey(), { grantor: minh, grantorId: MINH, contactKey: minh.publicKey, contactId: MINH }, 'passhold')).rejects.toThrow(
-      'A contact is someone else.',
-    );
+    await expect(
+      sealEmergencyReadKey(await generateDataKey(), { grantor: minh, grantorId: MINH, contactKey: minh.publicKey, contactId: MINH }, 'passhold', 1),
+    ).rejects.toThrow('A contact is someone else.');
   });
 });
 
-describe("a grantor's key kept on the contact's device", () => {
-  it('opens under the contact own product key, for that grantor and product, and only reads', async () => {
+describe("a grantor's records key kept on the contact's device", () => {
+  it('opens under the contact own product key, for that grantor, product and generation, and only reads', async () => {
+    const { minh, lan } = await people();
     const own = await generateDataKey();
-    const grantors = await generateDataKey();
-    const held = await sealHeldEmergencyKey(own, grantors, LAN, MINH, 'passhold');
-    const opened = await openHeldEmergencyKey(own, held, LAN, MINH, 'passhold');
+    const passhold = await generateDataKey();
+    const box = await sealEmergencyReadKey(passhold, sending(minh, lan.publicKey), 'passhold', 2);
+    const { held } = await openEmergencyReadKey(box, receiving(lan, minh.publicKey), 'passhold', 2, own);
+    const kept = await openHeldReadKey(own, held, LAN, MINH, 'passhold', 2);
+    const record = await seal(await recordsKeyOf(passhold), text('a login'));
+    expect(new TextDecoder().decode(await open(kept, record))).toBe('a login');
+    expect(kept.usages).toEqual(['decrypt']);
+    expect(kept.extractable).toBe(false);
 
-    // It opens what the grantor sealed.
-    const record = await seal(grantors, new TextEncoder().encode('a login'));
-    expect(new TextDecoder().decode(await open(opened, record))).toBe('a login');
-    // And seals nothing, nor leaves the device as bytes.
-    expect(opened.usages).toEqual(['decrypt']);
-    expect(opened.extractable).toBe(false);
-
-    expect(await refused(openHeldEmergencyKey(own, held, LAN, HOA, 'passhold'))).toBe('refused');
-    expect(await refused(openHeldEmergencyKey(own, held, HOA, MINH, 'passhold'))).toBe('refused');
-    expect(await refused(openHeldEmergencyKey(own, held, LAN, MINH, 'authenticator'))).toBe('refused');
-    expect(await refused(openHeldEmergencyKey(await generateDataKey(), held, LAN, MINH, 'passhold'))).toBe('refused');
+    expect(await refused(openHeldReadKey(own, held, LAN, HOA, 'passhold', 2))).toBe('refused');
+    expect(await refused(openHeldReadKey(own, held, HOA, MINH, 'passhold', 2))).toBe('refused');
+    expect(await refused(openHeldReadKey(own, held, LAN, MINH, 'passhold', 1))).toBe('refused');
+    expect(await refused(openHeldReadKey(await generateDataKey(), held, LAN, MINH, 'passhold', 2))).toBe('refused');
   });
 
-  /** As a product draws its records' key from its product key: HKDF-SHA256 to AES-GCM, here with a zero salt. */
-  const drawing = { salt: new Uint8Array(32), info: 'passhold:v1:records' };
-  async function drawnAsTheProductDoes(productKey: CryptoKey, with_ = drawing): Promise<CryptoKey> {
-    const base = await crypto.subtle.importKey('raw', await crypto.subtle.exportKey('raw', productKey), 'HKDF', false, ['deriveKey']);
-    return crypto.subtle.deriveKey(
-      { name: 'HKDF', hash: 'SHA-256', salt: with_.salt as BufferSource, info: new TextEncoder().encode(with_.info) as BufferSource },
-      base,
-      { name: 'AES-GCM', length: 256 },
-      false,
-      ['encrypt', 'decrypt'],
-    );
-  }
-
-  it('opens as the key a product draws from it, and that key only reads too', async () => {
-    const own = await generateDataKey();
-    const grantors = await generateDataKey();
-    const held = await sealHeldEmergencyKey(own, grantors, LAN, MINH, 'passhold');
-    const drawn = await openHeldEmergencyKeyDrawn(own, held, LAN, MINH, 'passhold', drawing);
-
-    // It opens what the grantor's product sealed under the key it draws.
-    const record = await seal(await drawnAsTheProductDoes(grantors), new TextEncoder().encode('a login'));
-    expect(new TextDecoder().decode(await open(drawn, record))).toBe('a login');
-
-    // And seals nothing, nor gives its bytes or the product key's away.
-    expect(drawn.usages).toEqual(['decrypt']);
-    expect(drawn.extractable).toBe(false);
-    await expect(crypto.subtle.exportKey('raw', drawn)).rejects.toThrow();
-    await expect(seal(drawn, new TextEncoder().encode('a login Minh never wrote'))).rejects.toThrow();
-    await expect(crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: new Uint8Array(0) }, drawn, { name: 'AES-GCM', length: 256 }, false, ['encrypt'])).rejects.toThrow();
-  });
-
-  it('opens nothing drawn another way, nothing sealed straight under the product key, and only for that grantor and product', async () => {
-    const own = await generateDataKey();
-    const grantors = await generateDataKey();
-    const held = await sealHeldEmergencyKey(own, grantors, LAN, MINH, 'passhold');
-    const record = await seal(await drawnAsTheProductDoes(grantors), new TextEncoder().encode('a login'));
-
-    const otherInfo = await openHeldEmergencyKeyDrawn(own, held, LAN, MINH, 'passhold', { ...drawing, info: 'passhold:v1:wallet' });
-    const otherSalt = await openHeldEmergencyKeyDrawn(own, held, LAN, MINH, 'passhold', { ...drawing, salt: new Uint8Array(32).fill(1) });
-    expect(await refused(open(otherInfo, record))).toBe('refused');
-    expect(await refused(open(otherSalt, record))).toBe('refused');
-    // The key itself and the key drawn from it are two keys: neither opens the other's.
-    expect(await refused(open(await openHeldEmergencyKey(own, held, LAN, MINH, 'passhold'), record))).toBe('refused');
-    const straight = await seal(grantors, new TextEncoder().encode('a code'));
-    expect(await refused(open(await openHeldEmergencyKeyDrawn(own, held, LAN, MINH, 'passhold', drawing), straight))).toBe('refused');
-
-    expect(await refused(openHeldEmergencyKeyDrawn(own, held, LAN, HOA, 'passhold', drawing))).toBe('refused');
-    expect(await refused(openHeldEmergencyKeyDrawn(own, held, HOA, MINH, 'passhold', drawing))).toBe('refused');
-    expect(await refused(openHeldEmergencyKeyDrawn(own, held, LAN, MINH, 'authenticator', drawing))).toBe('refused');
-    expect(await refused(openHeldEmergencyKeyDrawn(await generateDataKey(), held, LAN, MINH, 'passhold', drawing))).toBe('refused');
-  });
-
-  it('opens nothing kept there that is not a product key, either way', async () => {
+  it('opens nothing kept there that is not a key', async () => {
     const own = await generateDataKey();
     for (const length of [16, 31, 33, 64]) {
-      const held = await seal(own, new Uint8Array(length).fill(7), emergencyHeldAad(LAN, MINH, 'passhold'));
-      expect(await refused(openHeldEmergencyKey(own, held, LAN, MINH, 'passhold')), `${length}`).toBe('refused');
-      expect(await refused(openHeldEmergencyKeyDrawn(own, held, LAN, MINH, 'passhold', drawing)), `${length}`).toBe('refused');
+      const held = await seal(own, new Uint8Array(length).fill(7), emergencyReadHeldAad(LAN, MINH, 'passhold', 1));
+      expect(await refused(openHeldReadKey(own, held, LAN, MINH, 'passhold', 1)), `${length}`).toBe('refused');
     }
+  });
+});
+
+describe("the grantor's sealed emergency grant choice", () => {
+  const GRANT_1 = 'grant-1';
+  const GRANT_2 = 'grant-2';
+
+  it('opens for the grantor, that grant and that contact key alone, both before and after confirming the contact', async () => {
+    const { minh, lan, hoa } = await people();
+    // Named, before acceptance / comparison.
+    const named = await sealEmergencyGrant(
+      minh,
+      { contactEmail: '  Lan@Example.com ', contactId: null, contactKey: null, products: ['passhold', 'authenticator', 'passhold'] },
+      MINH,
+      GRANT_1,
+    );
+    expect(await openEmergencyGrant(minh, named, MINH, GRANT_1)).toEqual({
+      contactEmail: 'lan@example.com',
+      contactId: null,
+      contactKey: null,
+      products: ['authenticator', 'passhold'],
+    });
+
+    // Confirmed, with contact id and contact public key locked in.
+    const confirmed = await sealEmergencyGrant(
+      minh,
+      { contactEmail: 'lan@example.com', contactId: LAN, contactKey: lan.publicKey, products: ['passhold'] },
+      MINH,
+      GRANT_1,
+    );
+    expect(await openEmergencyGrant(minh, confirmed, MINH, GRANT_1)).toEqual({
+      contactEmail: 'lan@example.com',
+      contactId: LAN,
+      contactKey: lan.publicKey,
+      products: ['passhold'],
+    });
+
+    // Wrong grant id, wrong grantor id, or another contact key.
+    expect(await refused(openEmergencyGrant(minh, confirmed, MINH, GRANT_2))).toBe('refused');
+    expect(await refused(openEmergencyGrant(minh, confirmed, HOA, GRANT_1))).toBe('refused');
+    expect(await refused(openEmergencyGrant(lan, confirmed, MINH, GRANT_1))).toBe('refused');
+    expect(await refused(openEmergencyGrant(hoa, confirmed, MINH, GRANT_1))).toBe('refused');
+
+    // Derives the sealing key from privateKey alone, ignoring a spoofed publicKey field on ContactKey.
+    expect(await openEmergencyGrant({ privateKey: minh.privateKey, publicKey: hoa.publicKey }, confirmed, MINH, GRANT_1)).toEqual({
+      contactEmail: 'lan@example.com',
+      contactId: LAN,
+      contactKey: lan.publicKey,
+      products: ['passhold'],
+    });
+  });
+
+  it('refuses malformed choices, half-bound contacts, self-contact, empty or invalid products, and other boxes', async () => {
+    const { minh, lan } = await people();
+    // Half-bound contactId / contactKey.
+    await expect(
+      sealEmergencyGrant(minh, { contactEmail: 'lan@example.com', contactId: LAN, contactKey: null, products: ['passhold'] }, MINH, GRANT_1),
+    ).rejects.toThrow('Malformed emergency grant.');
+    await expect(
+      sealEmergencyGrant(minh, { contactEmail: 'lan@example.com', contactId: null, contactKey: lan.publicKey, products: ['passhold'] }, MINH, GRANT_1),
+    ).rejects.toThrow('Malformed emergency grant.');
+    // Self-contact.
+    await expect(
+      sealEmergencyGrant(minh, { contactEmail: 'minh@example.com', contactId: MINH, contactKey: minh.publicKey, products: ['passhold'] }, MINH, GRANT_1),
+    ).rejects.toThrow('A contact is someone else.');
+    // Bad contact public key.
+    await expect(
+      sealEmergencyGrant(minh, { contactEmail: 'lan@example.com', contactId: LAN, contactKey: 'AAAA', products: ['passhold'] }, MINH, GRANT_1),
+    ).rejects.toThrow('Malformed contact key.');
+    // Empty products or invalid product names.
+    await expect(
+      sealEmergencyGrant(minh, { contactEmail: 'lan@example.com', contactId: null, contactKey: null, products: [] }, MINH, GRANT_1),
+    ).rejects.toThrow('Malformed emergency grant.');
+    await expect(
+      sealEmergencyGrant(minh, { contactEmail: 'lan@example.com', contactId: null, contactKey: null, products: ['root'] }, MINH, GRANT_1),
+    ).rejects.toThrow('Not a Keyrook product name.');
+    await expect(
+      sealEmergencyGrant(minh, { contactEmail: 'lan@example.com', contactId: null, contactKey: null, products: ['NOT A PRODUCT'] }, MINH, GRANT_1),
+    ).rejects.toThrow('Not a Keyrook product name.');
+    // Bad email or bad grant id.
+    await expect(
+      sealEmergencyGrant(minh, { contactEmail: 'not-an-email', contactId: null, contactKey: null, products: ['passhold'] }, MINH, GRANT_1),
+    ).rejects.toThrow('Malformed emergency grant.');
+    await expect(
+      sealEmergencyGrant(minh, { contactEmail: 'lan@example.com', contactId: null, contactKey: null, products: ['passhold'] }, MINH, 'bad/id'),
+    ).rejects.toThrow('Malformed emergency grant id.');
+    // Domain separation: a contact pin or contact key box never opens as a grant choice.
+    const passhold = await generateDataKey();
+    const pin = await sealContactPin(passhold, { contactKey: lan.publicKey, compared: true }, MINH, LAN, 'passhold');
+    expect(await refused(openEmergencyGrant(minh, pin, MINH, GRANT_1))).toBe('refused');
   });
 });
